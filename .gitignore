@@ -233,7 +233,10 @@ GBOC-Agent/utils/logs/
 *.log
 *.log.[0-9]*
 
-# Lixo de IDE / pastas obsoletas
+# Lixo de IDE / pastas obsoletas / backups
 .idea/
 _to_delete/
 _bkp_obsoletos/
+*.bundle
+_backup_*
+_GBOC_Archive_Safe/
