@@ -418,7 +418,9 @@ def init_database():
         ''')
 
         # Adicionar colunas extras se não existirem
-        for col in ['jobs_summary', 'available_tools']:
+        # agent_type: 'mini' (Mover Mini / wem-mini) ou 'full' (agente completo). NULL em agentes
+        # antigos, que as telas tratam como completo. Enviado no full_sync pelos dois agentes.
+        for col in ['jobs_summary', 'available_tools', 'agent_type']:
             try:
                 cur.execute(f"ALTER TABLE agents ADD COLUMN IF NOT EXISTS {col} TEXT")
             except:
@@ -734,6 +736,7 @@ class AgentRegister(BaseModel):
     agent_version: Optional[str] = None
     available_tools: Optional[Any] = []
     tenant_id: Optional[str] = None
+    agent_type: Optional[str] = None  # 'mini' (Mover Mini) ou 'full' (agente completo)
 
 class AgentHeartbeat(BaseModel):
     agent_id: str
@@ -786,20 +789,26 @@ def ensure_agent_exists(conn, agent_id: str, data: Optional[Dict] = None):
     available_tools = payload.get('available_tools') or []
     tools = json.dumps(available_tools) if not isinstance(available_tools, str) else available_tools
     tenant_id = payload.get('tenant_id')
+    # Tipo do agente: 'mini' (Mover Mini) ou 'full' (agente completo). Os dois mandam agent_type
+    # no full_sync; o Mini 2.0.16/2.0.17 mandava só agent="wem-mini", daí o reconhecimento extra.
+    agent_type = (payload.get('agent_type') or '').strip().lower() or None
+    if agent_type is None and str(payload.get('agent') or '').strip().lower().startswith('wem-mini'):
+        agent_type = 'mini'
     _ensure_license_allows(agent_id, tenant_id)
     cur.execute('''
-        INSERT INTO agents (agent_id, hostname, ip_address, os_info, agent_version, available_tools, last_heartbeat, status, tenant_id)
-        VALUES (%s, %s, %s, %s, %s, %s, LOCALTIMESTAMP, 'online', %s)
+        INSERT INTO agents (agent_id, hostname, ip_address, os_info, agent_version, available_tools, last_heartbeat, status, tenant_id, agent_type)
+        VALUES (%s, %s, %s, %s, %s, %s, LOCALTIMESTAMP, 'online', %s, %s)
         ON CONFLICT (agent_id) DO UPDATE SET
             hostname = COALESCE(EXCLUDED.hostname, agents.hostname),
             ip_address = COALESCE(EXCLUDED.ip_address, agents.ip_address),
             os_info = COALESCE(EXCLUDED.os_info, agents.os_info),
             agent_version = COALESCE(EXCLUDED.agent_version, agents.agent_version),
             available_tools = COALESCE(EXCLUDED.available_tools, agents.available_tools),
+            agent_type = COALESCE(EXCLUDED.agent_type, agents.agent_type),
             last_heartbeat = LOCALTIMESTAMP,
             status = 'online',
             tenant_id = CASE WHEN agents.tenant_locked THEN agents.tenant_id ELSE COALESCE(EXCLUDED.tenant_id, agents.tenant_id) END
-    ''', (agent_id, hostname, ip_address, os_info, agent_version, tools, tenant_id))
+    ''', (agent_id, hostname, ip_address, os_info, agent_version, tools, tenant_id, agent_type))
     snapshot_id: Optional[str] = None
     error: Optional[str] = None
 
@@ -1596,14 +1605,16 @@ async def register(data: AgentRegister):
         conn = get_db(); cur = conn.cursor()
         tools = json.dumps(data.available_tools) if data.available_tools else "[]"
         cur.execute('''
-            INSERT INTO agents (agent_id, hostname, ip_address, os_info, agent_version, available_tools, last_heartbeat, status, tenant_id)
-            VALUES (%s, %s, %s, %s, %s, %s, LOCALTIMESTAMP, 'online', %s)
+            INSERT INTO agents (agent_id, hostname, ip_address, os_info, agent_version, available_tools, last_heartbeat, status, tenant_id, agent_type)
+            VALUES (%s, %s, %s, %s, %s, %s, LOCALTIMESTAMP, 'online', %s, %s)
             ON CONFLICT (agent_id) DO UPDATE SET 
                 hostname=EXCLUDED.hostname, ip_address=EXCLUDED.ip_address, 
                 os_info=EXCLUDED.os_info, agent_version=EXCLUDED.agent_version,
                 available_tools=EXCLUDED.available_tools, last_heartbeat=LOCALTIMESTAMP, status='online',
+                agent_type=COALESCE(EXCLUDED.agent_type, agents.agent_type),
                 tenant_id=CASE WHEN agents.tenant_locked THEN agents.tenant_id ELSE COALESCE(EXCLUDED.tenant_id, agents.tenant_id) END
-        ''', (data.agent_id, data.hostname, data.ip_address, data.os_info, data.agent_version, tools, data.tenant_id))
+        ''', (data.agent_id, data.hostname, data.ip_address, data.os_info, data.agent_version, tools, data.tenant_id,
+              (data.agent_type or '').strip().lower() or None))
         log_event(conn, 'system', f"Novo agente registrado: {data.hostname}", data.hostname)
         conn.commit()
         await notify_dashboard_update()
