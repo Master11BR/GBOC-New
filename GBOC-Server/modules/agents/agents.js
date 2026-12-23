@@ -21,7 +21,10 @@ async function loadAgentsList() {
         }
         tbody.innerHTML = list.map(a => `
             <tr>
-                <td style="font-weight:600">${a.hostname || a.agent_id}</td>
+                <td style="font-weight:600">${a.hostname || a.agent_id}
+                    ${String(a.agent_type || '').toLowerCase() === 'mini'
+                        ? '<span class="badge badge-info" title="Agente reduzido (Mover Mini): cópia e gerenciamento de dados. As telas de tarefas, repositórios, alertas e operações do agente completo não se aplicam.">Mini</span>'
+                        : ''}</td>
                 <td>${a.ip_address || '—'}</td>
                 <td>${a.os_info || 'Windows/Linux'}</td>
                 <td><span class="badge badge-info">${(a.agent_version ? (a.agent_version.startsWith('v') ? a.agent_version : 'v' + a.agent_version) : 'v14.8.3')}</span></td>

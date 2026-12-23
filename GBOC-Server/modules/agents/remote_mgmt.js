@@ -71,7 +71,7 @@
         const d = await r.json();
         S.agents = (Array.isArray(d) ? d : (d.agents || [])).sort((a, b) => String(a.hostname || '').localeCompare(String(b.hostname || '')));
         const sel = document.getElementById('rm-agent');
-        sel.innerHTML = S.agents.map(a => `<option value="${esc(a.agent_id)}">${a.status === 'online' ? '🟢' : '⚪'} ${esc(a.hostname || a.agent_id)}${a.ip_address ? ' — ' + esc(a.ip_address) : ''}</option>`).join('')
+        sel.innerHTML = S.agents.map(a => `<option value="${esc(a.agent_id)}">${a.status === 'online' ? '🟢' : '⚪'} ${esc(a.hostname || a.agent_id)}${a.ip_address ? ' — ' + esc(a.ip_address) : ''}${String(a.agent_type || '').toLowerCase() === 'mini' ? ' · Mini' : ''}</option>`).join('')
             || '<option value="">Nenhum agente registrado</option>';
         if (!S.agent || !S.agents.some(a => a.agent_id === S.agent)) {
             const on = S.agents.find(a => a.status === 'online');
@@ -119,7 +119,38 @@
     function loading(msg) { document.getElementById('rm-body').innerHTML = `<div style="color:var(--text-muted);padding:20px"><i class="fas fa-spinner fa-spin"></i> ${esc(msg || 'Carregando...')}</div>`; }
     function fail(e) { document.getElementById('rm-body').innerHTML = `<div style="color:var(--danger);padding:16px"><i class="fas fa-triangle-exclamation"></i> ${esc(e.message || e)}</div>`; }
 
+    /* ── Agente reduzido (Mover Mini) ────────────────────────────────────────
+     * O Mini é o agente de cópia e gerenciamento de dados: expõe só parte da API do agente
+     * completo. Estas telas chamam rotas que ele não tem (api/tasks, api/repositories,
+     * api/alerts, api/server/*, api/agent-ops, api/restore/snapshots) — ele usa /api/schedules,
+     * /api/runs e /api/buckets no lugar. Sem este aviso cada aba devolvia um erro seco de rota
+     * inexistente, sem dizer o motivo nem para onde ir. O tipo vem de agents.agent_type, que o
+     * agente informa no full_sync. Logs funciona nos dois, então não é bloqueada aqui.
+     */
+    const currentAgent = () => S.agents.find(a => a.agent_id === S.agent) || {};
+    const isMini = () => String(currentAgent().agent_type || '').toLowerCase() === 'mini';
+
+    function miniNotice(area) {
+        const a = currentAgent();
+        const host = String(a.ip_address || '').split(':')[0];
+        const painel = host ? `http://${esc(host)}:8556` : '';
+        document.getElementById('rm-body').innerHTML = `
+            <div style="padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--bg-muted,rgba(127,127,127,.06))">
+                <h3 style="margin:0 0 8px;font-size:1.05em"><i class="fas fa-circle-info" style="color:var(--primary);margin-right:8px"></i>${esc(area)} não se aplica ao agente reduzido</h3>
+                <p style="margin:0 0 10px;color:var(--text-muted)">
+                    <strong>${esc(a.hostname || a.agent_id || 'Este agente')}</strong> é um <strong>Mover Mini</strong> — o agente de cópia e
+                    gerenciamento de dados. Ele não expõe as rotas que esta tela usa; o equivalente fica no painel do próprio Mini.
+                </p>
+                <p style="margin:0;color:var(--text-muted)">
+                    Pelo Server continuam valendo: <strong>Logs</strong> e a sincronização de buckets, tarefas e execuções
+                    (enviada pelo agente, visível nas telas de inventário).
+                    ${painel ? `<br>Painel do agente: <a href="${painel}" target="_blank" rel="noopener">${painel}</a>` : ''}
+                </p>
+            </div>`;
+    }
+
     async function tabTasks() {
+        if (isMini()) return miniNotice('Tarefas do agente');
         loading('Carregando tarefas do agente...');
         try {
             const d = await api('api/tasks/');
@@ -163,6 +194,7 @@
     }
 
     async function tabRunning() {
+        if (isMini()) return miniNotice('Execuções em andamento');
         loading('Consultando execuções...');
         try {
             const d = await api('api/tasks/running/detailed');
@@ -182,6 +214,7 @@
     }
 
     async function tabRepos() {
+        if (isMini()) return miniNotice('Repositórios do agente');
         loading('Carregando repositórios...');
         try {
             const d = await api('api/repositories/');
@@ -237,6 +270,7 @@
     }
 
     async function tabAlerts() {
+        if (isMini()) return miniNotice('Alertas do agente');
         loading('Carregando alertas...');
         try {
             const d = await api('api/alerts/?resolved=false&limit=100');
@@ -253,6 +287,7 @@
     }
 
     async function tabConfig() {
+        if (isMini()) return miniNotice('Configuração de sincronização');
         loading('Lendo configuração do agente...');
         try {
             const d = await api('api/server/status');
@@ -284,6 +319,7 @@
     // ── Restaurar arquivos a partir do Server ──
     const RS = { repo: null, snap: null, path: '/', sel: new Set(), poll: null };
     async function tabRestore() {
+        if (isMini()) return miniNotice('Restauração pelo Server');
         loading('Carregando repositórios...');
         try {
             const d = await api('api/repositories/');
@@ -383,6 +419,7 @@
         });
     }
     async function tabOperation() {
+        if (isMini()) return miniNotice('Operações do agente');
         loading('Carregando configurações do agente...');
         try {
             const [op, im] = await Promise.all([api('api/agent-ops/operation'), api('api/agent-ops/immutability')]);
@@ -480,6 +517,7 @@
     }
 
     async function tabConsoleJobs() {
+        if (isMini()) return miniNotice('Console de tarefas');
         const box = document.getElementById('rc-jobs');
         if (!box) return;
         try { const d = await remoteJson('jobs?limit=20'); box.innerHTML = jobsTable(d.jobs); bindJobCancel(box); }
@@ -543,6 +581,7 @@
     }
 
     async function tabConsole() {
+        if (isMini()) return miniNotice('Terminal remoto');
         const body = document.getElementById('rm-body');
         body.innerHTML = '<p style="color:var(--text-muted)">Carregando rotas do agente…</p>';
         let inv, jobs;

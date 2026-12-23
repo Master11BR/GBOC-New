@@ -3,6 +3,15 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Integração com o Wasabi Mover Mini — Fase D (21–23/12/2026)
+- `agents.agent_type` (`14.8.4`): coluna nova, criada pelo mesmo laço idempotente de `jobs_summary`/`available_tools`. Gravada no caminho do `full_sync` (`ensure_agent_exists`) e na rota `/api/v1/agents/register`, sempre com `COALESCE(EXCLUDED.agent_type, agents.agent_type)` para não apagar valor já conhecido. Reconhece o Mini `2.0.16`/`2.0.17`, que mandava apenas `agent: "wem-mini"`. `NULL` = agente antigo, tratado como completo.
+- Gerenciamento remoto ciente do agente reduzido (`14.8.5`): as abas que dependem de rotas inexistentes no Mini (Tarefas, Execuções, Repositórios, Alertas, Config sync, Restauração, Operações, Console de tarefas e Terminal remoto) passam a exibir um aviso com link para o painel do próprio agente, em vez de erro de rede sem explicação. A aba **Logs continua funcionando** — `api/logs/` existe nos dois agentes. O seletor de agentes marca `· Mini` e a lista de agentes ganhou a badge `Mini`.
+
+### Motor nativo v4 (23/11/2026)
+- Caminho completo no repositório (`path_layout: "full"` no manifesto): arquivos guardados pelo caminho local real; pastas de mesmo nome em lugares diferentes não se sobrepõem. Repositórios antigos (caminho relativo) continuam legíveis.
+- Índice de pacotes com SHA-256; índice ilegível ou adulterado é ignorado e os blocos são localizados pelos próprios pacotes (`GBP1`).
+- Restauração no caminho completo; o primeiro snapshot após a mudança aproveita o snapshot anterior no formato antigo (sem reenvio).
+- Formato v4 congelado: mudanças de formato passam a acontecer no motor compartilhado em Go (`gboc-engine`). Ver `docs/MIGRACAO_GO.md`.
 ### Segurança
 - Bancos (`*.db`, `*.sqlite`), `data/`, `logs/`, `acessos.txt`, `.idea/` e `_to_delete/` removidos do rastreamento do Git (arquivos locais preservados).
 - Hooks versionados `.githooks/` (pre-commit / pre-push): bloqueiam dados protegidos, segredos, push forçado e exclusão de branch.
