@@ -27,7 +27,7 @@ async function loadAgentsList() {
                         : ''}</td>
                 <td>${a.ip_address || '—'}</td>
                 <td>${a.os_info || 'Windows/Linux'}</td>
-                <td><span class="badge badge-info">${(a.agent_version ? (a.agent_version.startsWith('v') ? a.agent_version : 'v' + a.agent_version) : 'v14.8.3')}</span></td>
+                <td><span class="badge badge-info">${(a.agent_version ? (a.agent_version.startsWith('v') ? a.agent_version : 'v' + a.agent_version) : '—')}</span></td>
                 <td>${a.last_heartbeat || '—'}</td>
                 <td><span class="badge ${a.status === 'online' ? 'badge-success' : 'badge-error'}">${(a.status || 'OFFLINE').toUpperCase()}</span></td>
             </tr>
