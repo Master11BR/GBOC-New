@@ -32,6 +32,10 @@ Propriedade Intelectual & Direitos Autorais Registrados.
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
 
+        /* O tema pinta o fundo do checkbox por cima do ícone: sem isto a caixa marcada parece vazia. */
+        input[type="checkbox"].peer + i { position: relative; z-index: 1; pointer-events: none; }
+        input[type="checkbox"].peer:focus-visible { outline: 2px solid var(--primary-color, #f59e0b); outline-offset: 2px; }
+
         :root {
             --ambient-glow-1: rgba(245, 158, 11, 0.22);
             --ambient-glow-2: rgba(217, 119, 6, 0.20);

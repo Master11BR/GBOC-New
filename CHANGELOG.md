@@ -3,6 +3,9 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Correção da tela de login (`15.0.2`, 24/12/2026)
+- Caixas "Concordo com os Termos" e "Lembrar credencial": o ✓ ficava escondido sob o fundo do tema. A caixa marcada parecia vazia, o clique a desmarcava e o administrador não era criado.
+
 ### Correção do Server em Go (`15.0.1`, 24/12/2026)
 - Login sem layout e telas sem ícones: a pasta `static/vendor` estava bloqueada por engano (404). Um teste novo confere todos os arquivos citados pelas telas.
 
