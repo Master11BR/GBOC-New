@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="pt-BR" data-theme="dark" data-color-theme="dark" data-ui-style="minimal">
 <head>
+    <script>
+        /* O menu lateral e o superior chamam switchTab, que só existe no painel. Fora dele, abre o painel já na aba pedida. */
+        window.switchTab = function (id) { window.location.href = '/#' + encodeURIComponent(id); };
+    </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GBOC Enterprise — Seletor de Estilos de Interface & UI/UX</title>

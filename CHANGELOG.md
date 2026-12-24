@@ -3,6 +3,9 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Menu na tela Estilos & Temas (`15.0.3`, 24/12/2026)
+- Na tela Estilos & Temas UI nenhum item do menu abria: a função de troca de aba só existe no painel. Agora o item abre o painel já na tela pedida.
+
 ### Correção da tela de login (`15.0.2`, 24/12/2026)
 - Caixas "Concordo com os Termos" e "Lembrar credencial": o ✓ ficava escondido sob o fundo do tema. A caixa marcada parecia vazia, o clique a desmarcava e o administrador não era criado.
 
