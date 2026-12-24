@@ -3,6 +3,9 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Correção do Server em Go (`15.0.1`, 24/12/2026)
+- Login sem layout e telas sem ícones: a pasta `static/vendor` estava bloqueada por engano (404). Um teste novo confere todos os arquivos citados pelas telas.
+
 ### GBOC Server em Go — Fase E (`15.0.0`, 24/12/2026)
 - Banco SQLite ou PostgreSQL com o mesmo código; as tabelas são criadas na primeira execução. Documentação em `GBOC-Server/GO_SERVER.md`.
 - Segurança: login obrigatório em `/api/`, chave de pareamento nas rotas e no WebSocket dos agentes, sem `admin/admin` e sem senha no código, só arquivos de tela saem da pasta, padrão `127.0.0.1`.

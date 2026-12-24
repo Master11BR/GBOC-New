@@ -31,6 +31,9 @@ type site struct {
 
 // Register registra as telas. Rota /api/ que ainda não existe responde 501.
 func Register(r chi.Router, root string, a *auth.Service) {
+	if abs, err := filepath.Abs(root); err == nil {
+		root = abs
+	}
 	if real, err := filepath.EvalSymlinks(root); err == nil {
 		root = real
 	}
@@ -48,12 +51,18 @@ func (s site) find(rel string) string {
 	if strings.ContainsAny(rel, "\\:\x00") || types[strings.ToLower(path.Ext(rel))] == "" {
 		return ""
 	}
-	for i, part := range strings.Split(rel, "/") {
-		if strings.HasPrefix(part, ".") || (i == 0 && blocked[strings.ToLower(part)]) {
+	parts := strings.Split(rel, "/")
+	for _, part := range parts {
+		if strings.HasPrefix(part, ".") {
 			return ""
 		}
 	}
-	for _, base := range []string{filepath.Join(s.root, "static"), s.root} {
+	static := filepath.Join(s.root, "static")
+	for _, base := range []string{static, s.root} {
+		// O bloqueio vale para a raiz do Server. Em static/ tudo é de tela: static/vendor tem o estilo do login e os ícones.
+		if base != static && blocked[strings.ToLower(parts[0])] {
+			continue
+		}
 		full, err := filepath.EvalSymlinks(filepath.Join(base, filepath.FromSlash(rel)))
 		if err != nil || !strings.HasPrefix(full, s.root+string(filepath.Separator)) {
 			continue

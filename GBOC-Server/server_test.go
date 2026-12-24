@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,7 @@ func each(t *testing.T, fn func(*env)) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			for f, body := range map[string]string{"dashboard.html": "<h1>painel</h1>", "login.html": "<h1>login</h1>", "app.js": "1",
-				"server_gboc.py": "segredo", "data/gboc_tls_key.pem": "segredo", "data/x.js": "segredo", "static/a.css": "a{}"} {
+				"server_gboc.py": "segredo", "data/gboc_tls_key.pem": "segredo", "data/x.js": "segredo", "static/a.css": "a{}", "static/vendor/v.css": "v{}", "vendor/w.js": "segredo"} {
 				p := filepath.Join(dir, f)
 				_ = os.MkdirAll(filepath.Dir(p), 0o755)
 				if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
@@ -141,8 +142,9 @@ func TestArquivosPrivadosNaoSaem(t *testing.T) {
 		e.want(200, "GET", "/app.js", "")
 		e.want(200, "GET", "/static/a.css", "")
 		e.want(200, "GET", "/a.css", "")
+		e.want(200, "GET", "/static/vendor/v.css", "")
 		e.want(200, "GET", "/", "")
-		for _, p := range []string{"/server_gboc.py", "/data/gboc_tls_key.pem", "/data/t.db", "/data/x.js", "/DATA/x.js", "/static/data/x.js", "/static/../data/x.js", "/%2e%2e/data/x.js", "/static/..%5cdata%5cx.js", "/data%2fx.js"} {
+		for _, p := range []string{"/server_gboc.py", "/data/gboc_tls_key.pem", "/data/t.db", "/data/x.js", "/vendor/w.js", "/static/vendor/w.js", "/DATA/x.js", "/static/data/x.js", "/static/../data/x.js", "/%2e%2e/data/x.js", "/static/..%5cdata%5cx.js", "/data%2fx.js"} {
 			if code, b := e.do("GET", p, ""); code == 200 || strings.Contains(b, "segredo") {
 				t.Fatalf("%s entregue (HTTP %d)", p, code)
 			}
@@ -359,6 +361,7 @@ func TestGerenciamentoRemoto(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			time.Sleep(200 * time.Millisecond) // o Server registra a conexão logo depois do handshake
 			go func() {
 				for {
 					var m map[string]any
@@ -458,4 +461,50 @@ var pyHashes = []string{
 	"cfa9b8c87786a50fb5fdccf5a0f9760cbd512012917850b2c14c0f4bdf794d86",
 	"f34d9d7da42373506d2217b8dd43aa8563de8cc1e4698ab3e96433303147d9f4",
 	"f365423ff9a5337c3d7b17e7f3bf5b5c9e1a3174ced4b117a93ab90090cd1c71",
+}
+
+// Todo arquivo citado pelas telas reais precisa ser entregue. Roda só na pasta do projeto, onde as telas estão.
+func TestArquivosDasTelasReais(t *testing.T) {
+	root := os.Getenv("GBOC_TEST_ROOT")
+	if root == "" {
+		root = "."
+	}
+	if _, err := os.Stat(filepath.Join(root, "dashboard.html")); err != nil {
+		t.Skip("telas não estão nesta pasta")
+	}
+	dir := t.TempDir()
+	cfg := &config.Config{Database: "sqlite", RootDir: root, DataDir: dir, SQLitePath: filepath.Join(dir, "t.db")}
+	db, err := database.Open(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := auth.New(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(Router(&api.Server{Cfg: cfg, DB: db, WS: ws.NewManager()}, a))
+	defer srv.Close()
+	refs := regexp.MustCompile(`(?:src|href)="(/?[^":$ ]+\.(?:js|css|png|svg|ico|woff2?))(?:\?[^"]*)?"`)
+	n := 0
+	for _, page := range []string{"login.html", "dashboard.html", "portal.html"} {
+		raw, err := os.ReadFile(filepath.Join(root, page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range refs.FindAllStringSubmatch(string(raw), -1) {
+			n++
+			res, err := http.Get(srv.URL + "/" + strings.TrimPrefix(m[1], "/"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if res.StatusCode != 200 {
+				t.Errorf("%s usa %s: HTTP %d", page, m[1], res.StatusCode)
+			}
+		}
+	}
+	if n < 20 {
+		t.Fatalf("só %d arquivos encontrados nas telas", n)
+	}
 }
