@@ -1,0 +1,160 @@
+package database
+
+import (
+	"context"
+	"fmt"
+	"strings"
+)
+
+// table descreve uma tabela: colunas "nome tipo" e, no fim, restrições.
+// Os nomes e tipos são os do Server em Python, para os dois abrirem o mesmo PostgreSQL.
+type table struct {
+	name        string
+	cols        []string
+	constraints []string
+}
+
+const agentFK = "agent_id VARCHAR(100) REFERENCES agents(agent_id) ON DELETE CASCADE"
+
+var tables = []table{
+	{"msp_organizations", []string{"org_id VARCHAR(100) PRIMARY KEY", "name VARCHAR(255) UNIQUE NOT NULL", "plan VARCHAR(50) DEFAULT 'Standard'",
+		"max_agents INTEGER DEFAULT 25", "status VARCHAR(20) DEFAULT 'active'", "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, nil},
+	{"agents", []string{"agent_id VARCHAR(100) PRIMARY KEY", "hostname VARCHAR(255) NOT NULL", "ip_address VARCHAR(45)", "os_info TEXT",
+		"agent_version VARCHAR(50)", "registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "last_heartbeat TIMESTAMP",
+		"status VARCHAR(20) DEFAULT 'offline'", "cpu_usage REAL DEFAULT 0", "ram_usage REAL DEFAULT 0", "disk_usage REAL DEFAULT 0",
+		"jobs_count INTEGER DEFAULT 0", "available_tools TEXT", "jobs_summary TEXT", "agent_type TEXT",
+		"tenant_id VARCHAR(100) REFERENCES msp_organizations(org_id) ON DELETE SET NULL", "tenant_locked BOOLEAN DEFAULT FALSE"}, nil},
+	{"backup_reports", []string{"report_id SERIAL PRIMARY KEY", agentFK, "backup_type VARCHAR(50)", "source_path TEXT", "start_time TIMESTAMP",
+		"end_time TIMESTAMP", "duration_seconds INTEGER", "total_files INTEGER DEFAULT 0", "total_bytes BIGINT DEFAULT 0", "status VARCHAR(20)",
+		"error_message TEXT", "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "snapshot_id TEXT", "files_new INTEGER DEFAULT 0",
+		"files_changed INTEGER DEFAULT 0"}, nil},
+	{"agent_tasks", []string{"id SERIAL PRIMARY KEY", agentFK, "task_id INTEGER", "name TEXT", "status TEXT", "created_at TIMESTAMP",
+		"updated_at TIMESTAMP", "synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "engine VARCHAR(50)", "task_type VARCHAR(50)",
+		"repository_id INTEGER", "repository_name TEXT", "source_paths TEXT", "schedule_cron VARCHAR(100)", "schedule_enabled BOOLEAN",
+		"enabled BOOLEAN", "retention_policy TEXT", "last_run TIMESTAMP", "last_status VARCHAR(50)", "removed_at TIMESTAMP"},
+		[]string{"UNIQUE (agent_id, task_id)"}},
+	{"agent_logs", []string{"id SERIAL PRIMARY KEY", agentFK, "level TEXT", "source TEXT", "message TEXT", "details TEXT", "timestamp TIMESTAMP",
+		"synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "kind CHAR(1)"}, nil},
+	{"system_events", []string{"event_id SERIAL PRIMARY KEY", "event_type VARCHAR(50)", "message TEXT", "agent_hostname VARCHAR(255)",
+		"created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "is_read BOOLEAN DEFAULT FALSE"}, nil},
+	{"agent_metrics", []string{"id SERIAL PRIMARY KEY", agentFK, "cpu_usage REAL", "ram_usage REAL", "disk_usage REAL",
+		"timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, nil},
+	{"agent_task_executions", []string{"id SERIAL PRIMARY KEY", agentFK, "task_id INTEGER", "execution_id INTEGER", "status TEXT",
+		"started_at TIMESTAMP", "completed_at TIMESTAMP", "duration_seconds REAL", "files_processed INTEGER DEFAULT 0",
+		"bytes_processed BIGINT DEFAULT 0", "error_message TEXT", "synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "task_name TEXT",
+		"repository_name TEXT", "bytes_added BIGINT", "avg_speed_bps DOUBLE PRECISION", "files_new INTEGER", "files_changed INTEGER",
+		"snapshot_id TEXT"}, []string{"UNIQUE (agent_id, task_id, execution_id)"}},
+	{"agent_repositories", []string{"id SERIAL PRIMARY KEY", agentFK, "repo_id INTEGER", "name TEXT", "engine VARCHAR(50) DEFAULT 'restic'",
+		"type VARCHAR(50) DEFAULT 'local'", "status VARCHAR(20) DEFAULT 'active'", "last_backup TIMESTAMP", "total_backups INTEGER DEFAULT 0",
+		"synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "path TEXT", "target TEXT", "provider VARCHAR(100)", "size_bytes BIGINT",
+		"snapshot_count INTEGER", "free_bytes BIGINT", "capacity_bytes BIGINT", "size_recorded_at TIMESTAMP", "initialized BOOLEAN",
+		"removed_at TIMESTAMP"}, []string{"UNIQUE (agent_id, repo_id)"}},
+	{"agent_repo_size_history", []string{"id SERIAL PRIMARY KEY", "agent_id VARCHAR(255) NOT NULL", "repo_id INTEGER NOT NULL", "repo_name TEXT",
+		"size_bytes BIGINT", "snapshot_count INTEGER", "free_bytes BIGINT", "capacity_bytes BIGINT",
+		"recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, nil},
+	{"agent_statistics", []string{"id SERIAL PRIMARY KEY", agentFK, "task_id INTEGER", "task_name TEXT", "repository_name TEXT",
+		"backup_date TIMESTAMP", "success BOOLEAN DEFAULT FALSE", "duration_seconds REAL DEFAULT 0", "bytes_processed BIGINT DEFAULT 0",
+		"files_processed INTEGER DEFAULT 0", "error_message TEXT", "synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, nil},
+	{"agent_restore_history", []string{"id SERIAL PRIMARY KEY", "agent_id VARCHAR(255) NOT NULL", "restore_id INTEGER NOT NULL",
+		"repository_name TEXT", "snapshot_id TEXT", "status VARCHAR(50)", "target_path TEXT", "total_files INTEGER", "files_restored INTEGER",
+		"bytes_restored BIGINT", "duration_seconds INTEGER", "error_message TEXT", "created_at TIMESTAMP",
+		"synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, []string{"UNIQUE (agent_id, restore_id)"}},
+	{"agent_verifications", []string{"id SERIAL PRIMARY KEY", "agent_id VARCHAR(255) NOT NULL", "kind VARCHAR(30) NOT NULL",
+		"ext_id INTEGER NOT NULL", "subject TEXT", "status VARCHAR(50)", "started_at TIMESTAMP", "finished_at TIMESTAMP", "errors_found INTEGER",
+		"summary TEXT", "synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, []string{"UNIQUE (agent_id, kind, ext_id)"}},
+	{"agent_job_failures", []string{"id SERIAL PRIMARY KEY", "agent_id VARCHAR(255) NOT NULL", "ext_id INTEGER NOT NULL", "task_id VARCHAR(100)",
+		"task_name TEXT", "failure_reason TEXT", "retry_count INTEGER", "max_retries INTEGER", "status VARCHAR(50)", "escalated BOOLEAN",
+		"first_failed_at TIMESTAMP", "last_retried_at TIMESTAMP", "resolved_at TIMESTAMP", "synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"},
+		[]string{"UNIQUE (agent_id, ext_id)"}},
+	{"agent_volumes", []string{"agent_id VARCHAR(255) NOT NULL", "mountpoint TEXT NOT NULL", "fstype VARCHAR(50)", "total_bytes BIGINT",
+		"used_bytes BIGINT", "free_bytes BIGINT", "updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, []string{"PRIMARY KEY (agent_id, mountpoint)"}},
+	{"agent_inventory_status", []string{"agent_id VARCHAR(255) PRIMARY KEY", "last_inventory_at TIMESTAMP", "collected_at TIMESTAMP",
+		"tasks INTEGER", "repositories INTEGER", "executions INTEGER", "agent_version VARCHAR(50)"}, nil},
+	{"server_auth_users", []string{"id SERIAL PRIMARY KEY", "username VARCHAR(100) UNIQUE NOT NULL", "password_hash VARCHAR(255) NOT NULL",
+		"display_name VARCHAR(255)", "role VARCHAR(50) DEFAULT 'admin'", "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "last_login TIMESTAMP",
+		"tenant_id VARCHAR(100) REFERENCES msp_organizations(org_id) ON DELETE SET NULL", "status VARCHAR(20) DEFAULT 'active'"}, nil},
+	{"server_auth_tokens", []string{"id SERIAL PRIMARY KEY", "user_id INTEGER REFERENCES server_auth_users(id) ON DELETE CASCADE",
+		"token VARCHAR(255) UNIQUE NOT NULL", "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "expires_at TIMESTAMP NOT NULL",
+		"remember BOOLEAN DEFAULT FALSE"}, nil},
+	{"server_auth_audit", []string{"id SERIAL PRIMARY KEY", "user_id INTEGER REFERENCES server_auth_users(id) ON DELETE SET NULL",
+		"username VARCHAR(100)", "action VARCHAR(100) NOT NULL", "ip_address VARCHAR(45)", "details TEXT",
+		"timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, nil},
+	{"server_secrets", []string{"name VARCHAR(100) PRIMARY KEY", "value TEXT NOT NULL", "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+		"rotated_at TIMESTAMP"}, nil},
+	{"server_settings", []string{"id SERIAL PRIMARY KEY", "category VARCHAR(50) NOT NULL", "key VARCHAR(100) NOT NULL", "value TEXT",
+		"type VARCHAR(20) DEFAULT 'text'", "description TEXT", "updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"},
+		[]string{"UNIQUE (category, key)"}},
+}
+
+var indexes = []string{
+	"CREATE INDEX IF NOT EXISTS idx_agent_logs_agent_ts ON agent_logs (agent_id, timestamp)",
+	"CREATE INDEX IF NOT EXISTS idx_agent_logs_ts ON agent_logs (timestamp DESC)",
+	"CREATE INDEX IF NOT EXISTS idx_ate_started ON agent_task_executions (started_at)",
+	"CREATE INDEX IF NOT EXISTS idx_ate_agent_started ON agent_task_executions (agent_id, started_at)",
+	"CREATE INDEX IF NOT EXISTS idx_repo_size_hist ON agent_repo_size_history (agent_id, repo_id, recorded_at)",
+	"CREATE INDEX IF NOT EXISTS idx_agent_metrics_ts ON agent_metrics (agent_id, timestamp)",
+	"CREATE INDEX IF NOT EXISTS idx_backup_reports_start ON backup_reports (start_time)",
+	"CREATE INDEX IF NOT EXISTS idx_system_events_created ON system_events (created_at)",
+}
+
+// dialect adapta os tipos ao SQLite. Datas ficam como texto de largura fixa em horário local.
+func (d *DB) dialect(s string) string {
+	if d.kind == "postgres" {
+		return strings.ReplaceAll(s, "DEFAULT CURRENT_TIMESTAMP", "DEFAULT LOCALTIMESTAMP")
+	}
+	for _, p := range [][2]string{
+		{"SERIAL PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT"},
+		{" TIMESTAMP DEFAULT CURRENT_TIMESTAMP", " TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000','now','localtime'))"},
+		{" TIMESTAMP", " TEXT"},
+	} {
+		s = strings.ReplaceAll(s, p[0], p[1])
+	}
+	return s
+}
+
+// migrate cria o que falta e acrescenta colunas novas; nunca apaga nem altera o que existe.
+func (d *DB) migrate(ctx context.Context) error {
+	for _, t := range tables {
+		body := strings.Join(append(append([]string{}, t.cols...), t.constraints...), ", ")
+		if _, err := d.sql.ExecContext(ctx, d.dialect("CREATE TABLE IF NOT EXISTS "+t.name+" ("+body+")")); err != nil {
+			return fmt.Errorf("%s: %w", t.name, err)
+		}
+		have, err := d.columns(ctx, t.name)
+		if err != nil {
+			return fmt.Errorf("%s: %w", t.name, err)
+		}
+		for _, c := range t.cols {
+			name, _, _ := strings.Cut(c, " ")
+			if have[name] {
+				continue
+			}
+			def := d.dialect(c)
+			if d.kind != "postgres" { // o SQLite não aceita DEFAULT calculado em ADD COLUMN
+				def, _, _ = strings.Cut(def, " DEFAULT (")
+			}
+			if _, err := d.sql.ExecContext(ctx, "ALTER TABLE "+t.name+" ADD COLUMN "+def); err != nil {
+				return fmt.Errorf("%s.%s: %w", t.name, name, err)
+			}
+		}
+	}
+	for _, s := range indexes {
+		if _, err := d.sql.ExecContext(ctx, s); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *DB) columns(ctx context.Context, name string) (map[string]bool, error) {
+	rows, err := d.sql.QueryContext(ctx, "SELECT * FROM "+name+" LIMIT 0")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	out := map[string]bool{}
+	for _, c := range cols {
+		out[strings.ToLower(c)] = true
+	}
+	return out, err
+}

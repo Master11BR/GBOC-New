@@ -1,0 +1,62 @@
+# GBOC Server em Go
+
+Versão atual: `15.0.0`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
+Os dois usam a porta 8000: rode um de cada vez.
+
+## Executar
+
+```powershell
+cd F:\GBOC-New\GBOC-New\GBOC-Server
+go build -trimpath -o gboc_server.exe .
+.\gboc_server.exe                      # no terminal
+.\gboc_server.exe servico instalar     # serviço do Windows, início automático (PowerShell como administrador)
+.\gboc_server.exe servico iniciar      # também: parar, status, remover
+```
+
+`servico instalar` procura a próxima porta livre se a configurada estiver ocupada e grava a escolha em `data\server.json`.
+Log: `data\logs\server_go.log` (20 MB, com uma cópia anterior).
+
+## Configuração
+
+Ordem: padrão, `data\server.json`, variáveis de ambiente.
+
+| server.json | Variável | Padrão |
+|---|---|---|
+| `host` | `SERVER_HOST` | `127.0.0.1` |
+| `port` | `SERVER_PORT` | `8000` |
+| `database` | `GBOC_DATABASE` | `sqlite` (`postgres` se `POSTGRES_HOST` estiver definido) |
+| `sqlite_path` | `GBOC_SQLITE_PATH` | `data\gboc_server_go.db` |
+| `postgres_host`, `postgres_port`, `postgres_db`, `postgres_user`, `postgres_password`, `postgres_sslmode` | `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SSLMODE` | porta 5432, banco `gboc`, usuário `postgres`, sem senha, `prefer` |
+| `tls_cert`, `tls_key` | `GBOC_TLS_CERT`, `GBOC_TLS_KEY` | HTTP |
+
+As tabelas são criadas na primeira execução. No PostgreSQL são as mesmas do Server em Python: o Go só acrescenta o que falta.
+Para atender outras máquinas, defina `host` e configure HTTPS.
+
+## Segurança
+
+- Primeiro acesso cria o administrador, só a partir da própria máquina ou da rede local. Não há usuário ou senha padrão.
+- Toda rota `/api/` exige login. Rotas e WebSocket de agente exigem a chave de pareamento (Configurações > Pareamento de Agentes).
+- Perfis sem escrita só consultam; usuário ligado a um cliente só vê os agentes dele.
+- O Server só fala com o agente pelo WebSocket que o agente abriu. A alternativa por HTTP direto, do Python, não existe aqui.
+- Da pasta do Server só saem arquivos de tela (`.html`, `.js`, `.css`, imagens e fontes).
+
+## O que já funciona
+
+Login, primeiro acesso, troca de senha; painel inicial, agentes, detalhes, gerenciamento remoto; histórico de backups e jobs com falha;
+logs; pareamento; recebimento de heartbeat, sincronização completa, inventário, logs e estatísticas; retenção diária.
+
+## O que falta converter
+
+Rotas ainda não convertidas respondem `501 NOT_PORTED` e a tela mostra um aviso. Faltam: painel de decisão e analytics detalhado,
+usuários e permissões, configurações e canais de notificação, alertas proativos, relatórios, organizações/licença/faturamento, políticas,
+instalação em massa, testes de restauração, armazenamento, ransomware, conformidade, replicação, RMM, migração de motores, Hermes, IA e portal do cliente.
+
+No PostgreSQL a retenção de logs ainda não apaga nada: falta o resumo diário que o Python grava antes de apagar.
+O inventário do GBOC Agent completo traz blocos que ainda não são gravados: `operation`, `immutability`, `replication` e `restore_tests`.
+
+## Testes
+
+```powershell
+go test .                                   # SQLite
+$env:GBOC_TEST_POSTGRES='127.0.0.1'; go test .   # também PostgreSQL (porta 5544, banco gboc_go_test, só de teste: os dados são apagados)
+```

@@ -3,6 +3,14 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### GBOC Server em Go — Fase E (`15.0.0`, 24/12/2026)
+- Banco SQLite ou PostgreSQL com o mesmo código; as tabelas são criadas na primeira execução. Documentação em `GBOC-Server/GO_SERVER.md`.
+- Segurança: login obrigatório em `/api/`, chave de pareamento nas rotas e no WebSocket dos agentes, sem `admin/admin` e sem senha no código, só arquivos de tela saem da pasta, padrão `127.0.0.1`.
+- `full_sync`, inventário, heartbeat e logs dos agentes passam a ser gravados (antes eram descartados).
+- Gerenciamento remoto do Mini pelo Server em Go; desligamento remoto bloqueado.
+- Removidos os dados inventados (ransomware, conformidade, replicação, DR). Rota não convertida responde 501 e a tela avisa.
+- `dashboard.html` (vale também para o Python): a tela Ransomware mostrava "PROTEGIDO" e "ATIVO" antes de qualquer verificação; agora mostra "NÃO VERIFICADO".
+
 ### Telas do Mover Mini no gerenciamento remoto — Fase E (`14.9.0`, 24/12/2026)
 - Abas Tarefas, Execuções e Repositórios mostram os dados do Mini em modo consulta (`api/schedules`, `api/runs`, `api/dashboard/overview`), no lugar do aviso "não se aplica". Exige Mini `2.0.26` ou mais novo.
 - Correção: o aviso das demais abas apontava para `http://<ip>:8556`, que não abre de outra máquina (o Mini só atende localmente por padrão).

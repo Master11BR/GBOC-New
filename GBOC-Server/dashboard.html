@@ -1033,10 +1033,10 @@ function gbocToggleSidebarCollapse(){
                 </h3>
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
                     <div>
-                        <div style="font-weight:700;font-size:1.05em" id="srv-av-name">Windows Defender Antivirus</div>
-                        <div style="font-size:0.85em;color:var(--text-muted);margin-top:2px" id="srv-av-status">Proteção em tempo real ativa • VSS Lock ativo • Canários ativados</div>
+                        <div style="font-weight:700;font-size:1.05em" id="srv-av-name">Antivírus não verificado</div>
+                        <div style="font-size:0.85em;color:var(--text-muted);margin-top:2px" id="srv-av-status">Aguardando a verificação do servidor</div>
                     </div>
-                    <span class="badge badge-success" style="font-size:0.85em;padding:6px 12px" id="srv-av-badge"><i class="fas fa-check-circle"></i> PROTEGIDO</span>
+                    <span class="badge badge-info" style="font-size:0.85em;padding:6px 12px" id="srv-av-badge">NÃO VERIFICADO</span>
                 </div>
             </div>
 
@@ -1047,49 +1047,49 @@ function gbocToggleSidebarCollapse(){
                     <div style="background:var(--bg-input);padding:14px;border-radius:10px;border:1px solid var(--border)">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                             <span style="font-weight:700;font-size:0.9em"><i class="fas fa-user-shield" style="color:var(--primary);margin-right:6px"></i> Real-time Process Guard</span>
-                            <span class="badge badge-success">ATIVO</span>
+                            <span class="badge badge-info">NÃO VERIFICADO</span>
                         </div>
                         <p style="font-size:0.78em;color:var(--text-muted);margin:0">Monitoramento heurístico contra encerramento não autorizado.</p>
                     </div>
                     <div style="background:var(--bg-input);padding:14px;border-radius:10px;border:1px solid var(--border)">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                             <span style="font-weight:700;font-size:0.9em"><i class="fas fa-dove" style="color:var(--primary);margin-right:6px"></i> Canary Files &amp; Trap Engine</span>
-                            <span class="badge badge-success">ATIVO</span>
+                            <span class="badge badge-info">NÃO VERIFICADO</span>
                         </div>
                         <p style="font-size:0.78em;color:var(--text-muted);margin:0">Armadilhas deception com alerta em tempo real.</p>
                     </div>
                     <div style="background:var(--bg-input);padding:14px;border-radius:10px;border:1px solid var(--border)">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                             <span style="font-weight:700;font-size:0.9em"><i class="fas fa-lock" style="color:var(--primary);margin-right:6px"></i> VSS Lock &amp; Immutability</span>
-                            <span class="badge badge-success">ATIVO</span>
+                            <span class="badge badge-info">NÃO VERIFICADO</span>
                         </div>
                         <p style="font-size:0.78em;color:var(--text-muted);margin:0">Bloqueio rígido de comandos VSSADMIN e ShadowCopy.</p>
                     </div>
                     <div style="background:var(--bg-input);padding:14px;border-radius:10px;border:1px solid var(--border)">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                             <span style="font-weight:700;font-size:0.9em"><i class="fas fa-hdd" style="color:var(--primary);margin-right:6px"></i> MBR / GPT Protection Engine</span>
-                            <span class="badge badge-success">ATIVO</span>
+                            <span class="badge badge-info">NÃO VERIFICADO</span>
                         </div>
                         <p style="font-size:0.78em;color:var(--text-muted);margin:0">Proteção do setor de boot contra ransomware wiper.</p>
                     </div>
                     <div style="background:var(--bg-input);padding:14px;border-radius:10px;border:1px solid var(--border)">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                             <span style="font-weight:700;font-size:0.9em"><i class="fas fa-binoculars" style="color:var(--primary);margin-right:6px"></i> System Event &amp; AV Monitor</span>
-                            <span class="badge badge-success">ATIVO</span>
+                            <span class="badge badge-info">NÃO VERIFICADO</span>
                         </div>
                         <p style="font-size:0.78em;color:var(--text-muted);margin:0">Coleta automatizada de logs do Event Viewer &amp; WMI.</p>
                     </div>
                     <div style="background:var(--bg-input);padding:14px;border-radius:10px;border:1px solid var(--border)">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                             <span style="font-weight:700;font-size:0.9em"><i class="fas fa-brain" style="color:var(--primary);margin-right:6px"></i> Preemptive AI Threat Diag</span>
-                            <span class="badge badge-success">ATIVO</span>
+                            <span class="badge badge-info">NÃO VERIFICADO</span>
                         </div>
                         <p style="font-size:0.78em;color:var(--text-muted);margin:0">Análise proativa de vetores de vulnerabilidade via IA.</p>
                     </div>
                     <div style="background:var(--bg-input);padding:14px;border-radius:10px;border:1px solid var(--border)">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                             <span style="font-weight:700;font-size:0.9em"><i class="fas fa-network-wired" style="color:var(--primary);margin-right:6px"></i> Emergency Network Isolation</span>
-                            <span class="badge badge-info">PRONTO</span>
+                            <span class="badge badge-info">NÃO VERIFICADO</span>
                         </div>
                         <p style="font-size:0.78em;color:var(--text-muted);margin:0">Isolamento de emergência em microssegundos.</p>
                     </div>
@@ -2689,7 +2689,7 @@ function gbocToggleSidebarCollapse(){
                 document.getElementById('cfg-python').textContent=d.python||'—';
                 const db=d.database||{};
                 document.getElementById('cfg-db-type').textContent=db.type||'PostgreSQL';
-                document.getElementById('cfg-db-host').textContent=`${db.host||'localhost'}:${db.port||5432}`;
+                document.getElementById('cfg-db-host').textContent=db.host?`${db.host}:${db.port||5432}`:'arquivo local';
                 document.getElementById('cfg-db-name').textContent=db.name||'gboc';
                 document.getElementById('cfg-db-size').textContent=db.size_human||'—';
                 const ag=d.agents||{};
