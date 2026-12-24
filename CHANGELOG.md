@@ -3,6 +3,11 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Telas do Mover Mini no gerenciamento remoto — Fase E (`14.9.0`, 24/12/2026)
+- Abas Tarefas, Execuções e Repositórios mostram os dados do Mini em modo consulta (`api/schedules`, `api/runs`, `api/dashboard/overview`), no lugar do aviso "não se aplica". Exige Mini `2.0.26` ou mais novo.
+- Correção: o aviso das demais abas apontava para `http://<ip>:8556`, que não abre de outra máquina (o Mini só atende localmente por padrão).
+- Correção de registro: na `14.8.5` a aba Logs **não** funcionava com o Mini (401); passou a funcionar com o Mini `2.0.26`.
+
 ### Integração com o Wasabi Mover Mini — Fase D (21–23/12/2026)
 - `agents.agent_type` (`14.8.4`): coluna nova, criada pelo mesmo laço idempotente de `jobs_summary`/`available_tools`. Gravada no caminho do `full_sync` (`ensure_agent_exists`) e na rota `/api/v1/agents/register`, sempre com `COALESCE(EXCLUDED.agent_type, agents.agent_type)` para não apagar valor já conhecido. Reconhece o Mini `2.0.16`/`2.0.17`, que mandava apenas `agent: "wem-mini"`. `NULL` = agente antigo, tratado como completo.
 - Gerenciamento remoto ciente do agente reduzido (`14.8.5`): as abas que dependem de rotas inexistentes no Mini (Tarefas, Execuções, Repositórios, Alertas, Config sync, Restauração, Operações, Console de tarefas e Terminal remoto) passam a exibir um aviso com link para o painel do próprio agente, em vez de erro de rede sem explicação. A aba **Logs continua funcionando** — `api/logs/` existe nos dois agentes. O seletor de agentes marca `· Mini` e a lista de agentes ganhou a badge `Mini`.

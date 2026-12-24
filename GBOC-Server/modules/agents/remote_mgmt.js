@@ -120,37 +120,76 @@
     function fail(e) { document.getElementById('rm-body').innerHTML = `<div style="color:var(--danger);padding:16px"><i class="fas fa-triangle-exclamation"></i> ${esc(e.message || e)}</div>`; }
 
     /* ── Agente reduzido (Mover Mini) ────────────────────────────────────────
-     * O Mini é o agente de cópia e gerenciamento de dados: expõe só parte da API do agente
-     * completo. Estas telas chamam rotas que ele não tem (api/tasks, api/repositories,
-     * api/alerts, api/server/*, api/agent-ops, api/restore/snapshots) — ele usa /api/schedules,
-     * /api/runs e /api/buckets no lugar. Sem este aviso cada aba devolvia um erro seco de rota
-     * inexistente, sem dizer o motivo nem para onde ir. O tipo vem de agents.agent_type, que o
-     * agente informa no full_sync. Logs funciona nos dois, então não é bloqueada aqui.
+     * O Mini aceita só consultas pelo Server e tem rotas próprias (api/schedules, api/runs,
+     * api/dashboard/overview). Tarefas, Execuções, Repositórios e Logs têm visão própria abaixo;
+     * as demais abas dependem de funções que ele não tem e mostram o aviso de miniNotice.
+     * O tipo vem de agents.agent_type, que o agente informa no full_sync.
      */
     const currentAgent = () => S.agents.find(a => a.agent_id === S.agent) || {};
     const isMini = () => String(currentAgent().agent_type || '').toLowerCase() === 'mini';
 
     function miniNotice(area) {
         const a = currentAgent();
-        const host = String(a.ip_address || '').split(':')[0];
-        const painel = host ? `http://${esc(host)}:8556` : '';
         document.getElementById('rm-body').innerHTML = `
             <div style="padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--bg-muted,rgba(127,127,127,.06))">
-                <h3 style="margin:0 0 8px;font-size:1.05em"><i class="fas fa-circle-info" style="color:var(--primary);margin-right:8px"></i>${esc(area)} não se aplica ao agente reduzido</h3>
-                <p style="margin:0 0 10px;color:var(--text-muted)">
-                    <strong>${esc(a.hostname || a.agent_id || 'Este agente')}</strong> é um <strong>Mover Mini</strong> — o agente de cópia e
-                    gerenciamento de dados. Ele não expõe as rotas que esta tela usa; o equivalente fica no painel do próprio Mini.
-                </p>
+                <h3 style="margin:0 0 8px;font-size:1.05em"><i class="fas fa-circle-info" style="color:var(--primary);margin-right:8px"></i>${esc(area)}: indisponível no Mover Mini</h3>
                 <p style="margin:0;color:var(--text-muted)">
-                    Pelo Server continuam valendo: <strong>Logs</strong> e a sincronização de buckets, tarefas e execuções
-                    (enviada pelo agente, visível nas telas de inventário).
-                    ${painel ? `<br>Painel do agente: <a href="${painel}" target="_blank" rel="noopener">${painel}</a>` : ''}
+                    <strong>${esc(a.hostname || a.agent_id || 'Este agente')}</strong> é um Mover Mini e aceita só consultas pelo Server.
+                    Para alterar ou executar, abra o painel do Mini no próprio servidor onde ele está instalado
+                    (porta padrão 8556; por segurança ele não atende pela rede, a menos que tenha sido instalado com <code>-Rede</code>).
                 </p>
             </div>`;
     }
 
+    const miniStatus = (s) => ({ COMPLETED: 'Concluída', SUCCESS: 'Concluída', RUNNING: 'Em execução', QUEUED: 'Na fila', FAILED: 'Falhou',
+        PARTIAL_ERROR: 'Com erros', INTERRUPTED: 'Interrompida', STOPPED: 'Parada', CANCELLED: 'Cancelada', BLOCKED_ANOMALY: 'Bloqueada' }[String(s || '').toUpperCase()] || s || '—');
+    const miniTone = (s) => { s = String(s || '').toUpperCase(); return ['COMPLETED', 'SUCCESS'].includes(s) ? 'ok' : ['FAILED', 'BLOCKED_ANOMALY'].includes(s) ? 'bad' : ['RUNNING', 'QUEUED'].includes(s) ? 'info' : s ? 'warn' : 'info'; };
+    const num = (v) => (v == null ? '—' : (+v).toLocaleString('pt-BR'));
+    const miniTable = (head, rows, empty) => { document.getElementById('rm-body').innerHTML = !rows.length ? `<p style="color:var(--text-muted)">${empty}</p>`
+        : `<div style="overflow-x:auto"><table class="data-table"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`; };
+
+    async function miniTasks() {
+        loading('Carregando tarefas do Mini...');
+        try {
+            const list = await api('api/schedules');
+            miniTable(['Tarefa', 'Operação', 'Destino', 'Situação', 'Última execução', 'Próxima'], list.map(t => `<tr>
+                <td><strong>${esc(t.name)}</strong><div style="font-size:.78em;color:var(--text-muted);overflow-wrap:anywhere">${esc(paths(t.paths).join(', ').slice(0, 160))}</div></td>
+                <td>${esc(t.operation || '—')}</td><td>${esc(t.target_bucket || '—')}</td>
+                <td>${t.is_active_running ? badge('Em execução', 'info') : badge(t.status === 'ACTIVE' ? 'Ativa' : 'Pausada', t.status === 'ACTIVE' ? 'ok' : 'warn')}</td>
+                <td>${t.last_run_status ? badge(miniStatus(t.last_run_status), miniTone(t.last_run_status)) : '—'}<div style="font-size:.78em;color:var(--text-muted)">${dt(t.last_run_at)}</div></td>
+                <td>${dt(t.next_run_at)}</td></tr>`), 'Nenhuma tarefa agendada neste Mini.');
+        } catch (e) { fail(e); }
+    }
+
+    async function miniRuns() {
+        loading('Carregando execuções do Mini...');
+        try {
+            const d = await api('api/runs?page_size=50');
+            miniTable(['Tarefa', 'Operação', 'Status', 'Início', 'Duração', 'Enviados', 'Falhas', 'Volume'], (d.items || []).map(x => `<tr>
+                <td><strong>${esc(x.job_name || '—')}</strong>${x.error_summary ? `<div style="font-size:.78em;color:var(--text-muted);overflow-wrap:anywhere">${esc(String(x.error_summary).slice(0, 200))}</div>` : ''}</td>
+                <td>${esc(x.operation || '—')}</td><td>${badge(miniStatus(x.status), miniTone(x.status))}</td><td style="white-space:nowrap">${dt(x.start_time)}</td>
+                <td>${dur(x.duration_seconds)}</td><td>${num(x.files_transferred)}</td><td>${num(x.files_failed)}</td><td>${bytes(x.bytes_transferred)}</td></tr>`),
+                'Nenhuma execução registrada neste Mini.');
+        } catch (e) { fail(e); }
+    }
+
+    async function miniRepos() {
+        loading('Carregando buckets do Mini...');
+        try {
+            const d = await api('api/dashboard/overview');
+            miniTable(['Bucket', 'Provedor', 'Espaço ocupado', 'Objetos', 'Medição', 'Tarefas'], (d.clouds || []).map(c => {
+                const i = c.inventory || {}, size = i.display_bytes || i.bytes;
+                const when = i.measured_at ? 'Medido em ' + dt(i.measured_at) : i.display_source === 'ultima_medicao' ? 'Medido em ' + dt(i.last_measured_at)
+                    : size ? 'Parcial: a medição não terminou' : 'Ainda não medido';
+                return `<tr><td><strong>${esc(c.bucket)}</strong>${c.alias ? `<div style="font-size:.78em;color:var(--text-muted)">${esc(c.alias)}</div>` : ''}</td>
+                    <td>${esc(c.provider || '—')}</td><td>${size ? bytes(size) : '—'}</td><td>${size ? num(i.display_objects || i.objects) : '—'}</td>
+                    <td>${esc(when)}</td><td>${esc((c.jobs || []).join(', ') || '—')}</td></tr>`;
+            }), 'Nenhum bucket cadastrado neste Mini.');
+        } catch (e) { fail(e); }
+    }
+
     async function tabTasks() {
-        if (isMini()) return miniNotice('Tarefas do agente');
+        if (isMini()) return miniTasks();
         loading('Carregando tarefas do agente...');
         try {
             const d = await api('api/tasks/');
@@ -194,7 +233,7 @@
     }
 
     async function tabRunning() {
-        if (isMini()) return miniNotice('Execuções em andamento');
+        if (isMini()) return miniRuns();
         loading('Consultando execuções...');
         try {
             const d = await api('api/tasks/running/detailed');
@@ -214,7 +253,7 @@
     }
 
     async function tabRepos() {
-        if (isMini()) return miniNotice('Repositórios do agente');
+        if (isMini()) return miniRepos();
         loading('Carregando repositórios...');
         try {
             const d = await api('api/repositories/');
