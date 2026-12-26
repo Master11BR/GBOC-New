@@ -73,6 +73,8 @@ var tables = []table{
 	{"server_auth_users", []string{"id SERIAL PRIMARY KEY", "username VARCHAR(100) UNIQUE NOT NULL", "password_hash VARCHAR(255) NOT NULL",
 		"display_name VARCHAR(255)", "role VARCHAR(50) DEFAULT 'admin'", "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "last_login TIMESTAMP",
 		"tenant_id VARCHAR(100) REFERENCES msp_organizations(org_id) ON DELETE SET NULL", "status VARCHAR(20) DEFAULT 'active'"}, nil},
+	{"server_auth_roles", []string{"id SERIAL PRIMARY KEY", "name VARCHAR(50) UNIQUE NOT NULL", "display_name VARCHAR(100) NOT NULL", "description TEXT",
+		"permissions TEXT NOT NULL", "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "updated_at TIMESTAMP"}, nil},
 	{"server_auth_tokens", []string{"id SERIAL PRIMARY KEY", "user_id INTEGER REFERENCES server_auth_users(id) ON DELETE CASCADE",
 		"token VARCHAR(255) UNIQUE NOT NULL", "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "expires_at TIMESTAMP NOT NULL",
 		"remember BOOLEAN DEFAULT FALSE"}, nil},

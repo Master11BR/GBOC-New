@@ -21,7 +21,6 @@ var (
 		"/api/v1/agents/full-sync": true, "/api/v1/agents/pairing/check": true, "/api/v1/backups/report": true,
 	}
 	agentRepos = regexp.MustCompile(`^/api/v1/agents/[^/]+/repositories$`)
-	selfWrite  = map[string]bool{"/api/v1/auth/change-password": true}
 )
 
 func agentRoute(r *http.Request) bool {
@@ -62,8 +61,10 @@ func (s *Service) Guard(next http.Handler) http.Handler {
 			api.Fail(w, http.StatusForbidden, "PORTAL_ONLY", "Seu acesso é ao Portal do Cliente.")
 		case isAgent && (!u.Admin() || u.TenantID != ""):
 			api.Fail(w, http.StatusForbidden, "FORBIDDEN", "Rota reservada aos agentes.")
-		case r.Method != http.MethodGet && r.Method != http.MethodHead && !u.CanWrite() && !selfWrite[r.URL.Path]:
-			api.Fail(w, http.StatusForbidden, "FORBIDDEN", "Seu perfil só permite consulta (requer admin ou operator).")
+		case need(r) == api.PermAll && !u.Global():
+			api.Fail(w, http.StatusForbidden, "FORBIDDEN", "Só o administrador global gerencia usuários e níveis de acesso.")
+		case need(r) != "" && !u.Has(need(r)):
+			api.Fail(w, http.StatusForbidden, "FORBIDDEN", "Seu nível de acesso não permite esta operação.")
 		default:
 			next.ServeHTTP(w, api.WithUser(r, u))
 		}

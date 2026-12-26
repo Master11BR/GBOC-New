@@ -1305,7 +1305,7 @@ function gbocToggleSidebarCollapse(){
                 <div class="stat-card"><div class="val" id="kpi-users">0</div><div class="lbl">Usuários Cadastrados</div></div>
                 <div class="stat-card"><div class="val" id="kpi-roles" style="color:var(--primary)">0</div><div class="lbl">Níveis de Acesso</div></div>
                 <div class="stat-card"><div class="val" id="kpi-auth" style="color:var(--success)">Ativada</div><div class="lbl">Status Autenticação</div></div>
-                <div class="stat-card"><div class="val" id="kpi-sessions" style="color:var(--warning)">1</div><div class="lbl">Sessões Ativas</div></div>
+                <div class="stat-card"><div class="val" id="kpi-sessions" style="color:var(--warning)">—</div><div class="lbl">Sessões Ativas</div></div>
             </div>
 
             <!-- NAVEGAÇÃO DE ABAS -->
@@ -1328,9 +1328,9 @@ function gbocToggleSidebarCollapse(){
                         <div class="panel" style="border:2px solid rgba(99,102,241,0.2)">
                             <div class="profile-card">
                                 <div class="profile-avatar" id="my-avatar">A</div>
-                                <div style="font-size:1.1em;font-weight:700" id="my-name">Administrador Master</div>
-                                <div style="margin-top:4px" id="my-role"><span class="badge-crit">ADMIN</span></div>
-                                <div style="font-size:.78em;color:var(--text-muted);margin-top:4px" id="my-username">@admin</div>
+                                <div style="font-size:1.1em;font-weight:700" id="my-name">—</div>
+                                <div style="margin-top:4px" id="my-role"></div>
+                                <div style="font-size:.78em;color:var(--text-muted);margin-top:4px" id="my-username"></div>
                             </div>
                             <div class="panel-body" style="padding-top:0">
                                 <h4 style="font-size:.9em;margin-bottom:12px;color:var(--text)"><i class="fas fa-key" style="color:var(--warning);margin-right:6px"></i> Alterar Minha Senha</h4>
@@ -1340,7 +1340,7 @@ function gbocToggleSidebarCollapse(){
                                 </div>
                                 <div class="form-group">
                                     <label>Nova Senha</label>
-                                    <input type="password" id="pw-new" placeholder="Mínimo 8 caracteres">
+                                    <input type="password" id="pw-new" placeholder="Mínimo 6 caracteres">
                                 </div>
                                 <div class="form-group">
                                     <label>Confirmar Nova Senha</label>
@@ -1447,7 +1447,7 @@ function gbocToggleSidebarCollapse(){
                     </div>
                     <div class="form-group">
                         <label>Senha <span id="usr-pw-hint" style="font-size:0.8em;color:var(--text-muted)">(obrigatória)</span></label>
-                        <input type="password" id="usr-password" placeholder="Mínimo 8 caracteres">
+                        <input type="password" id="usr-password" placeholder="Mínimo 6 caracteres">
                     </div>
                     <div class="form-group">
                         <label>Nível de Acesso (Role)</label>
@@ -1458,7 +1458,7 @@ function gbocToggleSidebarCollapse(){
                     <div class="form-group">
                         <label>Empresa Vinculada (Tenant)</label>
                         <select id="usr-tenant">
-                            <option value="">Nenhuma (Administrador Global)</option>
+                            <option value="">Nenhuma (vê todas as empresas)</option>
                         </select>
                     </div>
                     <div class="form-group" id="usr-status-group" style="display:none">
@@ -4817,7 +4817,7 @@ function gbocToggleSidebarCollapse(){
     <script src="/modules/agents/policies.js"></script>
     <script src="/modules/multitenant/commercial.js"></script>
     <script src="/modules/multitenant/multitenant.js"></script>
-    <script src="/modules/users/users.js"></script>
+    <script src="/modules/users/users.js?v=15.2.0"></script>
     <script src="/modules/engine_migration/engine_migration.js"></script>
     <script src="/modules/hermes/hermes.js"></script>
 </body>

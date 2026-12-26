@@ -3,6 +3,13 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Usuários e permissões (`15.2.0`, 26/12/2026)
+- Tela **Usuários & Permissões** convertida para Go: criar, alterar, desativar e excluir usuários, redefinir senha, níveis de acesso próprios e trilha de auditoria.
+- As permissões passam a valer de verdade: o Server confere cada chamada, na hora, sem novo login. O catálogo só tem o que é conferido (painéis, logs, auditoria, operação de agentes).
+- Só o administrador sem empresa vinculada gerencia usuários, níveis e chave de pareamento. O último administrador não pode ser excluído, desativado nem rebaixado, e ninguém muda o próprio nível.
+- Redefinir a senha ou desativar encerra as sessões abertas do usuário. Senha mínima de 6 caracteres em todas as telas.
+- Corrigido na tela: a aba Usuários não voltava depois de abrir outra; "Alterar Minha Senha" chamava um endereço que não existe; a janela fechava antes de mostrar o erro; usuário novo vinha como administrador; valores inventados ("Agora", "Administrador Master", "127.0.0.1", 1 sessão).
+
 ### Visão de vários agentes — Fase E3 (`15.1.0`, 26/12/2026)
 - **Agentes & MSP** mostra todos os agentes juntos: o que precisa de atenção (com a causa real da falha), tarefas, agentes e repositórios, com filtro e "Só com problema". `GET /api/v1/fleet/overview`.
 - **Painel de Decisão** do Dashboard Central convertido para Go (`GET /api/v1/analytics/decision`).

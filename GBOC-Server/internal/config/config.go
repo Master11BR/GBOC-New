@@ -14,7 +14,7 @@ import (
 )
 
 // ServerVersion é a versão do GBOC Server em Go.
-const ServerVersion = "15.1.0"
+const ServerVersion = "15.2.0"
 
 // Config reúne a configuração do Server.
 type Config struct {

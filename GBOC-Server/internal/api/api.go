@@ -33,7 +33,33 @@ type User struct {
 	Role        string
 	TenantID    string
 	Token       string
+	Perms       []string // permissões do nível de acesso
 }
+
+// Permissões conferidas pelo Server.
+const (
+	PermAll         = "ALL"
+	PermDashboard   = "DASHBOARD_READ"
+	PermLogs        = "LOGS_READ"
+	PermAudit       = "AUDIT_READ"
+	PermAgentsWrite = "AGENTS_WRITE"
+)
+
+// Has informa se o usuário tem a permissão. PermAll só é atendida por quem tem acesso total.
+func (u *User) Has(p string) bool {
+	if u.Admin() {
+		return true
+	}
+	for _, x := range u.Perms {
+		if x == p || x == PermAll {
+			return true
+		}
+	}
+	return false
+}
+
+// Global é o administrador sem empresa vinculada: o único que gerencia usuários e a chave de pareamento.
+func (u *User) Global() bool { return u.Admin() && u.TenantID == "" }
 
 // Admin informa se o perfil administra o Server.
 func (u *User) Admin() bool {
@@ -43,9 +69,6 @@ func (u *User) Admin() bool {
 	}
 	return false
 }
-
-// CanWrite informa se o perfil pode alterar algo.
-func (u *User) CanWrite() bool { return u.Admin() || strings.EqualFold(u.Role, "operator") }
 
 type userKey struct{}
 

@@ -28,7 +28,7 @@ const (
 	CookieName = "gboc_server_token"
 	// AgentKeyHeader leva a chave de pareamento.
 	AgentKeyHeader = "X-GBOC-Agent-Key"
-	// MinPassword é o tamanho mínimo da senha, o mesmo da tela de primeiro acesso.
+	// MinPassword é o tamanho mínimo da senha, o mesmo em todas as telas.
 	MinPassword = 6
 
 	salt       = "gboc_server_salt_2025"
@@ -155,15 +155,15 @@ func (s *Service) User(r *http.Request) (*api.User, error) {
 		if t == "" {
 			continue
 		}
-		row, err := database.One(r.Context(), s.db, `SELECT u.id, u.username, u.display_name, u.role, u.tenant_id
-			FROM server_auth_tokens t JOIN server_auth_users u ON u.id = t.user_id
+		row, err := database.One(r.Context(), s.db, `SELECT u.id, u.username, u.display_name, u.role, u.tenant_id, c.permissions
+			FROM server_auth_tokens t JOIN server_auth_users u ON u.id = t.user_id LEFT JOIN server_auth_roles c ON c.name = LOWER(u.role)
 			WHERE t.token = $1 AND t.expires_at > $2 AND COALESCE(u.status, 'active') <> 'inactive'`, t, database.Now())
 		if err != nil {
 			return nil, err
 		}
 		if row != nil {
 			u := &api.User{ID: database.Int(row["id"]), Username: database.Str(row["username"]), DisplayName: database.Str(row["display_name"]),
-				Role: database.Str(row["role"]), TenantID: database.Str(row["tenant_id"]), Token: t}
+				Role: database.Str(row["role"]), TenantID: database.Str(row["tenant_id"]), Token: t, Perms: permsOf(database.Str(row["role"]), row["permissions"])}
 			if u.DisplayName == "" {
 				u.DisplayName = u.Username
 			}

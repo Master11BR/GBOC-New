@@ -232,7 +232,7 @@ func (h handler) pairingCheck(w http.ResponseWriter, r *http.Request) {
 
 func (h handler) adminOnly(w http.ResponseWriter, r *http.Request) *api.User {
 	u := api.UserOf(r)
-	if u == nil || !u.Admin() || u.TenantID != "" {
+	if u == nil || !u.Global() {
 		api.Fail(w, http.StatusForbidden, "FORBIDDEN", "Apenas administradores podem gerenciar a chave de pareamento.")
 		return nil
 	}
@@ -483,7 +483,7 @@ func (h handler) boardWS(w http.ResponseWriter, r *http.Request) {
 		api.Internal(w, r, err)
 		return
 	}
-	if u == nil || strings.EqualFold(u.Role, "client") {
+	if u == nil || strings.EqualFold(u.Role, "client") || !u.Has(api.PermDashboard) {
 		api.Fail(w, http.StatusUnauthorized, "AUTH_REQUIRED", "Autenticação necessária.")
 		return
 	}

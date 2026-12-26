@@ -44,6 +44,7 @@ import (
 	"gboc-server/modules/hardware"
 	"gboc-server/modules/logs"
 	"gboc-server/modules/sync"
+	"gboc-server/modules/users"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -253,6 +254,7 @@ func Router(s *api.Server, a *auth.Service) http.Handler {
 	fleet.Register(r, s)
 	hardware.Register(r, s)
 	configroutes.Register(r, s)
+	users.Register(r, s, a)
 	web.Register(r, s.Cfg.RootDir, a)
 	return r
 }
