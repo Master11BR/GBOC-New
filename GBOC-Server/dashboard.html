@@ -380,9 +380,11 @@ function gbocToggleSidebarCollapse(){
                 <h2 style="font-size:1.3em;margin:0"><i class="fas fa-server" style="color:var(--primary);margin-right:8px"></i> Agentes Conectados</h2>
                 <div style="display:flex;gap:8px;align-items:center">
                     <span id="agents-summary" style="font-size:.85em;color:var(--text-muted)"></span>
-                    <button class="btn btn-primary" onclick="loadAgentsTab()"><i class="fas fa-sync-alt"></i> Atualizar</button>
+                    <button class="btn btn-primary" onclick="loadAgentsTab();window.GBOCFleetOverview&&GBOCFleetOverview.reload()"><i class="fas fa-sync-alt"></i> Atualizar</button>
                 </div>
             </div>
+            <!-- Visão da frota: todos os agentes juntos (modules/agents/fleet_overview.js) -->
+            <div id="fleet-overview"></div>
             <!-- Agent Cards Grid -->
             <div id="agents-grid" class="kpi-grid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr));margin-bottom:24px"></div>
             <!-- Agent Detail Panel (shown when a card is clicked) -->
@@ -1992,7 +1994,7 @@ function gbocToggleSidebarCollapse(){
             } catch(e) {}
 
             if(targetId==='analytics' || id==='diagnostic') loadAnalytics();
-            if(targetId==='agents') { loadAgentsTab(); if (typeof loadAgentsList === 'function') loadAgentsList(); }
+            if(targetId==='agents') { if (window.GBOCFleetOverview) GBOCFleetOverview.init(); loadAgentsTab(); if (typeof loadAgentsList === 'function') loadAgentsList(); }
             if(targetId==='rmm') populateRMMAgentSelect();
             if(targetId==='logs'){ loadLogAgentFilter(); loadLogs(); }
             if(targetId==='config' || id==='notifications' || id==='engines') loadConfig();
@@ -2076,9 +2078,9 @@ function gbocToggleSidebarCollapse(){
                     const recentEl = document.getElementById('table-recent');
                     if(recentEl){
                         recentEl.innerHTML=bks.slice(0,5).map(b=>`
-                            <tr><td><span class="badge ${b.status==='success'?'badge-success':'badge-error'}">${(b.status||'').toUpperCase()}</span></td>
-                            <td style="font-weight:600">${b.hostname||'N/A'}</td>
-                            <td style="font-size:.85em;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${b.source_path||''}</td>
+                            <tr><td>${gbocRunBadge(b.status)}</td>
+                            <td style="font-weight:600">${gbocText(b.hostname||'—')}</td>
+                            <td style="font-size:.85em;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${gbocText(b.source_path)}</td>
                             <td>${fmtBytes(b.total_bytes||0)}</td>
                             <td style="font-size:.82em;color:var(--text-muted)">${b.start_time?fmtDateTime(b.start_time):''}</td></tr>
                         `).join('')||'<tr><td colspan="5" style="text-align:center;color:var(--text-muted)">Nenhuma atividade</td></tr>';
@@ -2087,9 +2089,9 @@ function gbocToggleSidebarCollapse(){
                     const backupsEl = document.getElementById('table-backups');
                     if(backupsEl){
                         backupsEl.innerHTML=bks.map(b=>`
-                            <tr><td><span class="badge ${b.status==='success'?'badge-success':'badge-error'}">${(b.status||'').toUpperCase()}</span></td>
-                            <td style="font-weight:600">${b.hostname||'N/A'}</td>
-                            <td style="font-size:.85em">${b.source_path||''}</td>
+                            <tr><td>${gbocRunBadge(b.status)}</td>
+                            <td style="font-weight:600">${gbocText(b.hostname||'—')}</td>
+                            <td style="font-size:.85em">${gbocText(b.source_path)}</td>
                             <td>${b.duration_seconds||0}s</td>
                             <td>${fmtBytes(b.total_bytes||0)}</td>
                             <td style="font-size:.82em;color:var(--text-muted)">${b.start_time?fmtDateTime(b.start_time):''}</td></tr>
@@ -3224,6 +3226,19 @@ function gbocToggleSidebarCollapse(){
         let _cachedAgents = [];
         let _agentDetailChart = null;
 
+        // Texto vindo do agente nunca entra como HTML.
+        function gbocText(v){ return String(v??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+        // Situação de uma execução: os agentes enviam "completed", "success", "partial", "cancelled"...
+        function gbocRunBadge(st){
+            const s = String(st||'').toLowerCase();
+            const [t,c] = ['success','completed','ok','warning'].includes(s) ? ['Sucesso','badge-success'] : ['running','pending','queued'].includes(s) ? ['Em execução','badge-info']
+                : ['cancelled','canceled','stopped','interrupted','skipped'].includes(s) ? ['Interrompida','badge-warning'] : s==='partial' ? ['Parcial','badge-error']
+                : ['failed','error'].includes(s) ? ['Falha','badge-error'] : [s||'—','badge-info'];
+            return `<span class="badge ${c}">${gbocText(t)}</span>`;
+        }
+        // Medida que o agente não enviou não vira 0%.
+        const gbocUsage = (v) => v==null ? 'não informado' : v+'%';
+
         function renderAgentCards(ags){
             ags = Array.isArray(ags) ? ags : (ags?.agents || []);
             const onlineCount = ags.filter(a=>a.current_status==='online').length;
@@ -3236,9 +3251,9 @@ function gbocToggleSidebarCollapse(){
                 const statusText = isOnline ? 'Online' : 'Offline';
                 const version = a.agent_version || '—';
                 const os = a.os_info || 'N/A';
-                const cpu = parseFloat(a.cpu_usage||0).toFixed(1);
-                const ram = parseFloat(a.ram_usage||0).toFixed(1);
-                const disk = parseFloat(a.disk_usage||0).toFixed(1);
+                const cpu = a.cpu_usage==null ? null : parseFloat(a.cpu_usage).toFixed(1);
+                const ram = a.ram_usage==null ? null : parseFloat(a.ram_usage).toFixed(1);
+                const disk = a.disk_usage==null ? null : parseFloat(a.disk_usage).toFixed(1);
                 const jobs = a.jobs_count || 0;
                 const lastSeen = a.last_heartbeat ? timeAgo(new Date(a.last_heartbeat)) : 'Nunca';
                 const ip = a.ip_address || '—';
@@ -3271,28 +3286,28 @@ function gbocToggleSidebarCollapse(){
                         <div>
                             <div style="display:flex;justify-content:space-between;font-size:.8em;margin-bottom:3px">
                                 <span style="color:var(--text-muted)"><i class="fas fa-microchip" style="width:16px;color:#f56565"></i> CPU</span>
-                                <span style="font-weight:600">${cpu}%</span>
+                                <span style="font-weight:600">${gbocUsage(cpu)}</span>
                             </div>
                             <div style="background:var(--bg-input);border-radius:4px;height:6px;overflow:hidden">
-                                <div style="height:100%;width:${cpu}%;background:${barColor(cpu)};border-radius:4px;transition:width .5s"></div>
+                                <div style="height:100%;width:${cpu||0}%;background:${barColor(cpu)};border-radius:4px;transition:width .5s"></div>
                             </div>
                         </div>
                         <div>
                             <div style="display:flex;justify-content:space-between;font-size:.8em;margin-bottom:3px">
                                 <span style="color:var(--text-muted)"><i class="fas fa-memory" style="width:16px;color:#4299e1"></i> RAM</span>
-                                <span style="font-weight:600">${ram}%</span>
+                                <span style="font-weight:600">${gbocUsage(ram)}</span>
                             </div>
                             <div style="background:var(--bg-input);border-radius:4px;height:6px;overflow:hidden">
-                                <div style="height:100%;width:${ram}%;background:${barColor(ram)};border-radius:4px;transition:width .5s"></div>
+                                <div style="height:100%;width:${ram||0}%;background:${barColor(ram)};border-radius:4px;transition:width .5s"></div>
                             </div>
                         </div>
                         <div>
                             <div style="display:flex;justify-content:space-between;font-size:.8em;margin-bottom:3px">
                                 <span style="color:var(--text-muted)"><i class="fas fa-hdd" style="width:16px;color:#ed8936"></i> Disco</span>
-                                <span style="font-weight:600">${disk}%</span>
+                                <span style="font-weight:600">${gbocUsage(disk)}</span>
                             </div>
                             <div style="background:var(--bg-input);border-radius:4px;height:6px;overflow:hidden">
-                                <div style="height:100%;width:${disk}%;background:${barColor(disk)};border-radius:4px;transition:width .5s"></div>
+                                <div style="height:100%;width:${disk||0}%;background:${barColor(disk)};border-radius:4px;transition:width .5s"></div>
                             </div>
                         </div>
                     </div>
@@ -3514,7 +3529,7 @@ function gbocToggleSidebarCollapse(){
                             <tbody>
                                 ${backups.map(b=>`
                                     <tr>
-                                        <td><span class="badge ${b.status==='success'?'badge-success':'badge-error'}">${(b.status||'').toUpperCase()}</span></td>
+                                        <td>${gbocRunBadge(b.status)}</td>
                                         <td style="font-size:.85em;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${b.source_path||''}">${b.source_path||'—'}</td>
                                         <td style="font-size:.85em">${b.backup_type||'—'}</td>
                                         <td>${fmtDuration(b.duration_seconds||0)}</td>
@@ -4796,6 +4811,7 @@ function gbocToggleSidebarCollapse(){
     <script src="/modules/agents/repo_details.js?v=14.8.3"></script>
     <script src="/modules/agents/remote_mgmt.js"></script>
     <script src="/modules/agents/fleet_ops.js"></script>
+    <script src="/modules/agents/fleet_overview.js?v=15.1.0"></script>
     <script src="/modules/agents/restore_tests.js"></script>
     <script src="/modules/alerts/proactive_alerts.js"></script>
     <script src="/modules/agents/policies.js"></script>

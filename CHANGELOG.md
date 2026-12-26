@@ -3,6 +3,13 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Visão de vários agentes — Fase E3 (`15.1.0`, 26/12/2026)
+- **Agentes & MSP** mostra todos os agentes juntos: o que precisa de atenção (com a causa real da falha), tarefas, agentes e repositórios, com filtro e "Só com problema". `GET /api/v1/fleet/overview`.
+- **Painel de Decisão** do Dashboard Central convertido para Go (`GET /api/v1/analytics/decision`).
+- Diferenças em relação ao Server em Python: tarefa sem agendamento não conta como atrasada; execução `partial` conta como falha; bucket usado por mais de um agente soma uma vez; o último sucesso vale em todo o histórico; o crescimento não conta repositório medido pela primeira vez.
+- Corrigido: execução concluída aparecia em vermelho em "Últimas Atividades", "Histórico de Backups" e nos detalhes do agente; CPU, RAM e disco não informados apareciam como 0%; o cartão do Mini mostrava "0 jobs".
+- Nome de agente e de tarefa vindos do agente não entram mais como HTML nas tabelas do painel.
+
 ### Menu na tela Estilos & Temas (`15.0.3`, 24/12/2026)
 - Na tela Estilos & Temas UI nenhum item do menu abria: a função de troca de aba só existe no painel. Agora o item abre o painel já na tela pedida.
 

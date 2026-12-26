@@ -219,7 +219,7 @@ func TestPerfilDeConsultaECliente(t *testing.T) {
 		e.want(404, "GET", "/api/v1/agents/a2/remote/status", "")
 		e.want(403, "POST", "/api/v1/agents/a1/remote/api/api/runs", "{}")
 		e.want(403, "GET", "/api/v1/agents/pairing", "")
-		for _, p := range []string{"dashboard/stats", "backups/recent", "events/recent", "jobs/failed", "logs?tenant_id=x", "logs/stats", "analytics/history", "analytics/series?kind=logs", "fleet/agents", "agents/realtime-status"} {
+		for _, p := range []string{"dashboard/stats", "backups/recent", "events/recent", "jobs/failed", "logs?tenant_id=x", "logs/stats", "analytics/history", "analytics/series?kind=logs", "fleet/agents", "fleet/overview", "analytics/decision", "agents/realtime-status"} {
 			if b := e.want(200, "GET", "/api/v1/"+p, ""); strings.Contains(b, `"a2"`) {
 				t.Fatalf("%s mostra agente de outro cliente: %s", p, b)
 			}

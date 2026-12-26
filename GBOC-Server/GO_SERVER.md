@@ -1,6 +1,6 @@
 # GBOC Server em Go
 
-Versão atual: `15.0.3`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
+Versão atual: `15.1.0`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
 Os dois usam a porta 8000: rode um de cada vez.
 
 ## Executar
@@ -42,12 +42,12 @@ Para atender outras máquinas, defina `host` e configure HTTPS.
 
 ## O que já funciona
 
-Login, primeiro acesso, troca de senha; painel inicial, agentes, detalhes, gerenciamento remoto; histórico de backups e jobs com falha;
+Login, primeiro acesso, troca de senha; painel inicial com Painel de Decisão, visão da frota (todos os agentes, tarefas e repositórios), agentes, detalhes, gerenciamento remoto; histórico de backups e jobs com falha;
 logs; pareamento; recebimento de heartbeat, sincronização completa, inventário, logs e estatísticas; retenção diária.
 
 ## O que falta converter
 
-Rotas ainda não convertidas respondem `501 NOT_PORTED` e a tela mostra um aviso. Faltam: painel de decisão e analytics detalhado,
+Rotas ainda não convertidas respondem `501 NOT_PORTED` e a tela mostra um aviso. Faltam: analytics detalhado,
 usuários e permissões, configurações e canais de notificação, alertas proativos, relatórios, organizações/licença/faturamento, políticas,
 instalação em massa, testes de restauração, armazenamento, ransomware, conformidade, replicação, RMM, migração de motores, Hermes, IA e portal do cliente.
 

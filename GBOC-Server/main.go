@@ -40,6 +40,7 @@ import (
 	authroutes "gboc-server/modules/auth"
 	"gboc-server/modules/backups"
 	configroutes "gboc-server/modules/config"
+	"gboc-server/modules/fleet"
 	"gboc-server/modules/hardware"
 	"gboc-server/modules/logs"
 	"gboc-server/modules/sync"
@@ -249,6 +250,7 @@ func Router(s *api.Server, a *auth.Service) http.Handler {
 	sync.Register(r, s)
 	logs.Register(r, s)
 	analytics.Register(r, s)
+	fleet.Register(r, s)
 	hardware.Register(r, s)
 	configroutes.Register(r, s)
 	web.Register(r, s.Cfg.RootDir, a)

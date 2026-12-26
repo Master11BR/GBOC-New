@@ -107,9 +107,21 @@ func (h handler) list(w http.ResponseWriter, r *http.Request) {
 		api.Internal(w, r, err)
 		return
 	}
+	tasks, err := h.DB.Rows(r.Context(), "SELECT agent_id, COUNT(*) AS n FROM agent_tasks WHERE removed_at IS NULL GROUP BY agent_id")
+	if err != nil {
+		api.Internal(w, r, err)
+		return
+	}
+	count := map[string]any{}
+	for _, t := range tasks {
+		count[database.Str(t["agent_id"])] = t["n"]
+	}
 	cutoff := store.Cutoff(r.Context(), h.DB)
 	for _, a := range rows {
 		h.decorate(a, cutoff)
+		if n := count[database.Str(a["agent_id"])]; n != nil && database.Int(a["jobs_count"]) == 0 { // o Mini não envia jobs_count
+			a["jobs_count"] = n
+		}
 	}
 	api.JSON(w, http.StatusOK, rows)
 }
