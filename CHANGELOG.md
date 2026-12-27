@@ -3,6 +3,16 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Notificações e alertas (`15.3.0`, 26/12/2026)
+- O Server em Go avisa por e-mail, **Telegram** (novo), Teams e webhook quando uma tarefa falha, o backup atrasa, um agente fica sem comunicação ou o espaço vai acabar. A mensagem traz a causa informada pelo agente. Avisa também quando normaliza.
+- Tela **Alertas e Falhas** convertida: regras, canais, teste de envio, reconhecer, encerrar e histórico. `/api/v1/proactive-alerts/*` e `/api/v1/server/alerts/overview`.
+- Tela de configurações convertida para sincronização, relatórios, retenção e notificações. Só aparecem opções que o Server usa. "Manutenção" aplica a retenção na hora.
+- Senhas, tokens e webhooks cifrados no banco (`data/secret.key`) e nunca devolvidos à tela. Trocar o servidor SMTP exige digitar a senha de novo.
+- Alertas encerrados são apagados depois de 365 dias.
+- Diferenças em relação ao Server em Python: avisa na primeira falha (lá, na terceira); as regras de teste de restauração e de licença ficam para quando esses dados existirem no Go.
+- Corrigido na tela: salvar configurações mostrava sucesso mesmo com erro; "Canais de Notificação" abria outra aba.
+- Ainda não convertidos: exportar, importar e "Reset" das configurações.
+
 ### Usuários e permissões (`15.2.0`, 26/12/2026)
 - Tela **Usuários & Permissões** convertida para Go: criar, alterar, desativar e excluir usuários, redefinir senha, níveis de acesso próprios e trilha de auditoria.
 - As permissões passam a valer de verdade: o Server confere cada chamada, na hora, sem novo login. O catálogo só tem o que é conferido (painéis, logs, auditoria, operação de agentes).

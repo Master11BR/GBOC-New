@@ -122,6 +122,9 @@ func permsOf(role string, custom any) []string {
 	return []string{api.PermDashboard}
 }
 
+// serverPath são as configurações do Server e dos avisos: têm senhas e valem para todas as empresas.
+var serverPath = regexp.MustCompile(`^/api/v1/(server/(settings|test-notification|maintenance)|proactive-alerts/(settings|rules|test))(/|$)`)
+
 var logsPath = regexp.MustCompile(`/logs(/|$)`)
 
 // need diz qual permissão a chamada exige ("" = qualquer usuário do painel).
@@ -134,6 +137,8 @@ func need(r *http.Request) string {
 	case p == "/api/v1/users/audit" && read:
 		return api.PermAudit
 	case p == "/api/v1/users" || strings.HasPrefix(p, "/api/v1/users/"):
+		return api.PermAll
+	case serverPath.MatchString(p) && (!read || strings.HasSuffix(p, "/settings")):
 		return api.PermAll
 	case !read:
 		return api.PermAgentsWrite

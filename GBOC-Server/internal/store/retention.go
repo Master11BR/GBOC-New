@@ -32,17 +32,19 @@ func Maintain(ctx context.Context, d *database.DB) {
 
 // Clean apaga registros mais antigos que a retenção configurada. Zero mantém tudo.
 // No PostgreSQL os logs ficam: o Server em Python resume os erros por dia antes de apagar, e esse resumo ainda não existe aqui.
-func Clean(ctx context.Context, d *database.DB) {
-	days := map[string]int64{"metrics_retention_days": 90, "events_retention_days": 60, "logs_retention_days": 30}
+func Clean(ctx context.Context, d *database.DB) map[string]int64 {
+	del := map[string]int64{}
+	days := map[string]int64{"metrics_retention_days": 90, "events_retention_days": 60, "logs_retention_days": 30, "alerts_retention_days": 365}
 	rows, err := d.Rows(ctx, "SELECT key, value FROM server_settings WHERE category = 'retention'")
 	if err != nil {
 		log.Printf("[RETENÇÃO] %v", err)
-		return
+		return del
 	}
 	for _, r := range rows {
 		days[database.Str(r["key"])] = database.Int(r["value"])
 	}
-	list := [][3]string{{"agent_metrics", "timestamp", "metrics_retention_days"}, {"system_events", "created_at", "events_retention_days"}}
+	list := [][3]string{{"agent_metrics", "timestamp", "metrics_retention_days"}, {"system_events", "created_at", "events_retention_days"},
+		{"proactive_alert_events", "resolved_at", "alerts_retention_days"}}
 	if d.Name() == "SQLite" {
 		list = append(list, [3]string{"agent_logs", "timestamp", "logs_retention_days"})
 	}
@@ -55,7 +57,9 @@ func Clean(ctx context.Context, d *database.DB) {
 		if err != nil {
 			log.Printf("[RETENÇÃO] %s: %v", t[0], err)
 		} else if c > 0 {
+			del[t[0]] = c
 			log.Printf("[RETENÇÃO] %s: %d registro(s) com mais de %d dias apagados", t[0], c, n)
 		}
 	}
+	return del
 }

@@ -86,6 +86,15 @@ var tables = []table{
 	{"server_settings", []string{"id SERIAL PRIMARY KEY", "category VARCHAR(50) NOT NULL", "key VARCHAR(100) NOT NULL", "value TEXT",
 		"type VARCHAR(20) DEFAULT 'text'", "description TEXT", "updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"},
 		[]string{"UNIQUE (category, key)"}},
+	{"proactive_alert_rules", []string{"rule_type VARCHAR(40) PRIMARY KEY", "enabled BOOLEAN DEFAULT TRUE", "threshold DOUBLE PRECISION",
+		"severity VARCHAR(10) DEFAULT 'warning'", "notify_email BOOLEAN DEFAULT TRUE", "notify_teams BOOLEAN DEFAULT TRUE", "notify_webhook BOOLEAN DEFAULT FALSE",
+		"repeat_hours INTEGER DEFAULT 24", "notify_resolved BOOLEAN DEFAULT TRUE", "updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+		"notify_telegram BOOLEAN DEFAULT TRUE"}, nil},
+	{"proactive_alert_events", []string{"id SERIAL PRIMARY KEY", "rule_type VARCHAR(40) NOT NULL", "entity_key TEXT NOT NULL", "agent_id TEXT",
+		"severity VARCHAR(10)", "title TEXT", "message TEXT", "report_code VARCHAR(10)", "status VARCHAR(15) NOT NULL DEFAULT 'open'",
+		"first_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "last_notified_at TIMESTAMP",
+		"notify_count INTEGER DEFAULT 0", "last_notify_error TEXT", "acknowledged_by TEXT", "acknowledged_at TIMESTAMP", "resolved_at TIMESTAMP",
+		"sent_channels TEXT", "notify_tries INTEGER DEFAULT 0", "next_notify_at TIMESTAMP", "tell_resolved BOOLEAN DEFAULT FALSE"}, nil},
 }
 
 var indexes = []string{
@@ -96,6 +105,8 @@ var indexes = []string{
 	"CREATE INDEX IF NOT EXISTS idx_repo_size_hist ON agent_repo_size_history (agent_id, repo_id, recorded_at)",
 	"CREATE INDEX IF NOT EXISTS idx_agent_metrics_ts ON agent_metrics (agent_id, timestamp)",
 	"CREATE INDEX IF NOT EXISTS idx_backup_reports_start ON backup_reports (start_time)",
+	"CREATE UNIQUE INDEX IF NOT EXISTS uq_proactive_alert_open ON proactive_alert_events (rule_type, entity_key) WHERE status <> 'resolved'",
+	"CREATE INDEX IF NOT EXISTS idx_proactive_alert_seen ON proactive_alert_events (last_seen DESC)",
 	"CREATE INDEX IF NOT EXISTS idx_system_events_created ON system_events (created_at)",
 }
 

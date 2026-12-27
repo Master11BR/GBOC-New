@@ -1997,7 +1997,7 @@ function gbocToggleSidebarCollapse(){
             if(targetId==='agents') { if (window.GBOCFleetOverview) GBOCFleetOverview.init(); loadAgentsTab(); if (typeof loadAgentsList === 'function') loadAgentsList(); }
             if(targetId==='rmm') populateRMMAgentSelect();
             if(targetId==='logs'){ loadLogAgentFilter(); loadLogs(); }
-            if(targetId==='config' || id==='notifications' || id==='engines') loadConfig();
+            if(targetId==='config' || id==='notifications' || id==='engines') { if(id==='notifications') window._currentSettingsTab='notifications'; loadConfig(); }
             if(targetId==='ransomware') loadServerRansomware();
             if(targetId==='compliance' || id==='audit') loadServerCompliance();
             if(targetId==='alerts') { loadServerAlerts(); if (window.GBOCProactive) GBOCProactive.init(); }
@@ -2706,6 +2706,8 @@ function gbocToggleSidebarCollapse(){
             try{
                 const r=await fetch(`${API}/server/settings`);const d=await r.json();
                 window._allSettings=d.settings||{};
+                const has=Object.keys(window._allSettings);
+                if(has.length && window._currentSettingsTab==='general' && !has.includes('general')) window._currentSettingsTab=has[0];
                 switchSettingsTab(window._currentSettingsTab||'general');
             }catch(e){console.error('loadSettings:',e)}
         }
@@ -2722,7 +2724,7 @@ function gbocToggleSidebarCollapse(){
             // Active button
             document.querySelectorAll('#settings-tabs .btn').forEach(b=>b.classList.remove('active'));
             if(btn) btn.classList.add('active');
-            else document.querySelectorAll('#settings-tabs .btn').forEach(b=>{if(b.textContent.toLowerCase().includes(cat))b.classList.add('active')});
+            else document.querySelectorAll('#settings-tabs .btn').forEach(b=>{if((b.getAttribute('onclick')||'').includes(`'${cat}'`))b.classList.add('active')});
             
             const form=document.getElementById('settings-form');
             if(cat === 'ai'){
@@ -2804,7 +2806,7 @@ function gbocToggleSidebarCollapse(){
             // Render standard form
             const settings=window._allSettings[cat]||{};
             if(!Object.keys(settings).length){
-                form.innerHTML='<div style="text-align:center;color:var(--text-muted);padding:20px">Nenhuma configuração nesta categoria</div>';
+                form.innerHTML='<div style="text-align:center;color:var(--text-muted);padding:20px">Não há configuração nesta categoria que o servidor use hoje.</div>';
                 return;
             }
             form.innerHTML=Object.entries(settings).map(([key, cfg])=>{
@@ -2825,9 +2827,9 @@ function gbocToggleSidebarCollapse(){
                         ${opts.map(o=>`<option value="${o}" ${o===String(v)?'selected':''}>${o}</option>`).join('')}
                     </select>`;
                 } else if(t==='password'){
-                    input=`<input type="password" data-cat="${cat}" data-key="${key}" value="${v||''}" placeholder="••••••" style="padding:8px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);width:300px;font-size:.9em">`;
+                    input=`<input type="password" data-cat="${cat}" data-key="${key}" value="${escapeHtml(v||'')}" autocomplete="new-password" placeholder="${cfg.configured?'Já gravada. Preencha só para trocar':''}" style="padding:8px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);width:300px;font-size:.9em">`;
                 } else {
-                    input=`<input type="text" data-cat="${cat}" data-key="${key}" value="${v||''}" style="padding:8px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);width:100%;max-width:400px;font-size:.9em">`;
+                    input=`<input type="text" data-cat="${cat}" data-key="${key}" value="${escapeHtml(v||'')}" style="padding:8px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);width:100%;max-width:400px;font-size:.9em">`;
                 }
                 return `<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.04)">
                     <div>
@@ -2864,12 +2866,14 @@ function gbocToggleSidebarCollapse(){
                     headers:{'Content-Type':'application/json'},
                     body:JSON.stringify({[cat]:updates})
                 });
-                const d=await r.json();
+                const d=await r.json().catch(()=>({}));
+                if(!r.ok) throw new Error(d.detail||d.message||('HTTP '+r.status));
                 document.getElementById('save-status').textContent=`✓ ${d.updated||0} configurações salvas`;
                 setTimeout(()=>{document.getElementById('save-status').textContent=''},3000);
                 const r2=await fetch(`${API}/server/settings`);const d2=await r2.json();
                 window._allSettings=d2.settings||{};
-            }catch(e){alert('Erro: '+e.message)}
+                return true;
+            }catch(e){alert('Erro: '+e.message);return false}
         }
 
         function toggleAiFieldsServer() {
@@ -3204,7 +3208,7 @@ function gbocToggleSidebarCollapse(){
             }
             if(btn){btn.disabled=true;btn.dataset.html=btn.innerHTML;btn.innerHTML='<i class="fas fa-spinner fa-spin"></i> Enviando...';}
             try{
-                if(window._currentSettingsTab==='notifications') await saveCurrentTab();   // testa o que está digitado
+                if(window._currentSettingsTab==='notifications' && !(await saveCurrentTab())) return;   // testa o que está digitado
                 const r=await fetch(`${API}/server/test-notification`,{
                     method:'POST',
                     headers:{'Content-Type':'application/json'},
@@ -4813,11 +4817,11 @@ function gbocToggleSidebarCollapse(){
     <script src="/modules/agents/fleet_ops.js"></script>
     <script src="/modules/agents/fleet_overview.js?v=15.1.0"></script>
     <script src="/modules/agents/restore_tests.js"></script>
-    <script src="/modules/alerts/proactive_alerts.js"></script>
+    <script src="/modules/alerts/proactive_alerts.js?v=15.3.0"></script>
     <script src="/modules/agents/policies.js"></script>
     <script src="/modules/multitenant/commercial.js"></script>
     <script src="/modules/multitenant/multitenant.js"></script>
-    <script src="/modules/users/users.js?v=15.2.0"></script>
+    <script src="/modules/users/users.js?v=15.3.0"></script>
     <script src="/modules/engine_migration/engine_migration.js"></script>
     <script src="/modules/hermes/hermes.js"></script>
 </body>

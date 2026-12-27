@@ -23,6 +23,8 @@ type Server struct {
 	Cfg *config.Config
 	DB  *database.DB
 	WS  *ws.Manager
+	// Background são as tarefas de fundo dos módulos. O serviço as inicia depois de montar as rotas.
+	Background []func(context.Context)
 }
 
 // User é o usuário da sessão.

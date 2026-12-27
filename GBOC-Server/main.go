@@ -36,6 +36,7 @@ import (
 	"gboc-server/internal/winsvc"
 	"gboc-server/internal/ws"
 	"gboc-server/modules/agents"
+	"gboc-server/modules/alerts"
 	"gboc-server/modules/analytics"
 	authroutes "gboc-server/modules/auth"
 	"gboc-server/modules/backups"
@@ -209,6 +210,9 @@ func serve(ctx context.Context, cfg *config.Config) error {
 	srv := &http.Server{Handler: Router(s, a), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 3 * time.Minute,
 		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
 	go store.Maintain(ctx, db)
+	for _, f := range s.Background {
+		go f(ctx)
+	}
 
 	failed := make(chan error, 1)
 	go func() {
@@ -252,8 +256,9 @@ func Router(s *api.Server, a *auth.Service) http.Handler {
 	logs.Register(r, s)
 	analytics.Register(r, s)
 	fleet.Register(r, s)
+	alerts.Register(r, s, a)
 	hardware.Register(r, s)
-	configroutes.Register(r, s)
+	configroutes.Register(r, s, a)
 	users.Register(r, s, a)
 	web.Register(r, s.Cfg.RootDir, a)
 	return r

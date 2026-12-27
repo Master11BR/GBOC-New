@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gboc-server/internal/api"
+	"gboc-server/internal/auth"
 	appconfig "gboc-server/internal/config"
 	"gboc-server/internal/database"
 	"gboc-server/internal/store"
@@ -16,17 +17,23 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-type handler struct{ *api.Server }
+type handler struct {
+	*api.Server
+	a *auth.Service
+}
 
 // Register registra as rotas.
-func Register(r chi.Router, s *api.Server) {
-	h := handler{s}
+func Register(r chi.Router, s *api.Server, a *auth.Service) {
+	h := handler{s, a}
 	for _, p := range []string{"/api/v1/version", "/api/v1/system/version", "/api/system/version"} {
 		r.Get(p, version)
 	}
 	r.Get("/api/v2/system/version", versionV2)
 	r.Get("/api/v1/system/ui-config", uiConfig)
 	r.Get("/api/v1/server/info", h.info)
+	r.Get("/api/v1/server/settings", h.getSettings)
+	r.Put("/api/v1/server/settings", h.putSettings)
+	r.Post("/api/v1/server/maintenance/cleanup", h.cleanup)
 }
 
 func versionInfo() map[string]any {

@@ -62,7 +62,7 @@ func (s *Service) Guard(next http.Handler) http.Handler {
 		case isAgent && (!u.Admin() || u.TenantID != ""):
 			api.Fail(w, http.StatusForbidden, "FORBIDDEN", "Rota reservada aos agentes.")
 		case need(r) == api.PermAll && !u.Global():
-			api.Fail(w, http.StatusForbidden, "FORBIDDEN", "Só o administrador global gerencia usuários e níveis de acesso.")
+			api.Fail(w, http.StatusForbidden, "FORBIDDEN", "Só o administrador global (sem empresa vinculada) pode fazer isto.")
 		case need(r) != "" && !u.Has(need(r)):
 			api.Fail(w, http.StatusForbidden, "FORBIDDEN", "Seu nível de acesso não permite esta operação.")
 		default:
