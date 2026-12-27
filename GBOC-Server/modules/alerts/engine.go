@@ -28,6 +28,7 @@ var rules = []rule{
 	{fleet.RuleFailures, "Tarefa com N falhas seguidas (1 = avisa na primeira)", 1, "falhas", "critical"},
 	{fleet.RuleRPO, "Backup atrasado: N horas além do prazo", 2, "horas", "critical"},
 	{fleet.RuleOffline, "Agente sem comunicação há mais de N minutos", 60, "min", "critical"},
+	{fleet.RuleSync, "Sincronização entre servidores: N horas sem ficar em dia (bloqueio avisa na hora)", 1, "horas", "critical"},
 	{fleet.RuleFull, "Repositório: o espaço acaba em até N dias", 7, "dias", "critical"},
 	{fleet.RuleRepo, "Disco do repositório acima de N%", 90, "%", "warning"},
 	{fleet.RuleVolume, "Volume do servidor protegido acima de N%", 90, "%", "warning"},

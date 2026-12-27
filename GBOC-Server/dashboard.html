@@ -52,7 +52,8 @@ Propriedade Intelectual & Direitos Autorais Registrados.
     <script src="/static/gboc-modal.js?v=14.8.3"></script>
 <link rel="stylesheet" href="/static/gboc-hardware-hud.css?v=14.8.3">
     <script src="/static/vendor/chart.umd.min.js"></script>
-    <script src="/modules/storage/storage.js?v=14.8.3"></script>
+    <script src="/modules/storage/storage.js?v=15.4.0"></script>
+    <script src="/modules/replication/file_sync.js?v=15.4.0"></script>
     <script src="/modules/job_alert/job_alert.js?v=14.8.3"></script>
     <script src="/static/ai_assistant.js?v=14.8.3"></script>
     <script src="/static/gboc-hardware-hud.js?v=14.8.3"></script>
@@ -1202,32 +1203,27 @@ function gbocToggleSidebarCollapse(){
 
         <!-- TAB: REPLICATION (Centralizado) -->
         <div id="tab-replication" class="tab-section">
-            <h2 style="font-size:1.3em;margin-bottom:20px"><i class="fas fa-exchange-alt" style="color:#805ad5;margin-right:8px"></i> Replicação — Visão Centralizada</h2>
+            <h2 style="font-size:1.3em;margin-bottom:6px"><i class="fas fa-exchange-alt" style="color:#805ad5;margin-right:8px"></i> Sincronização entre Servidores</h2>
+            <p style="color:var(--text-muted);font-size:.88em;margin-bottom:20px">Pastas mantidas iguais em vários servidores pelo bucket. O cadastro é feito no Mini de cada servidor, em Sincronizar Servidores.</p>
             <div class="kpi-grid" style="margin-bottom:20px">
                 <div class="kpi-card">
-                    <div class="kpi-header"><span>Regras Ativas</span><div class="kpi-icon blue"><i class="fas fa-copy"></i></div></div>
-                    <div class="kpi-value" id="rp-rules">—</div><div class="kpi-sub">configuradas</div>
+                    <div class="kpi-header"><span>Grupos</span><div class="kpi-icon blue"><i class="fas fa-copy"></i></div></div>
+                    <div class="kpi-value" id="rp-rules">—</div><div class="kpi-sub">pastas sincronizadas</div>
                 </div>
                 <div class="kpi-card">
-                    <div class="kpi-header"><span>Em Sincronização</span><div class="kpi-icon orange"><i class="fas fa-sync-alt"></i></div></div>
-                    <div class="kpi-value" id="rp-syncing">—</div><div class="kpi-sub">agora</div>
+                    <div class="kpi-header"><span>Servidores</span><div class="kpi-icon green"><i class="fas fa-server"></i></div></div>
+                    <div class="kpi-value" id="rp-servers">—</div><div class="kpi-sub">participando</div>
                 </div>
                 <div class="kpi-card">
-                    <div class="kpi-header"><span>Volume Total</span><div class="kpi-icon green"><i class="fas fa-database"></i></div></div>
-                    <div class="kpi-value" id="rp-volume">—</div><div class="kpi-sub">replicado</div>
+                    <div class="kpi-header"><span>Sincronizando</span><div class="kpi-icon orange"><i class="fas fa-sync-alt"></i></div></div>
+                    <div class="kpi-value" id="rp-syncing">—</div><div class="kpi-sub">no último envio dos agentes</div>
                 </div>
                 <div class="kpi-card">
-                    <div class="kpi-header"><span>Erros (24h)</span><div class="kpi-icon red"><i class="fas fa-times-circle"></i></div></div>
-                    <div class="kpi-value" id="rp-errors">—</div><div class="kpi-sub">falhas</div>
+                    <div class="kpi-header"><span>Com problema</span><div class="kpi-icon red"><i class="fas fa-times-circle"></i></div></div>
+                    <div class="kpi-value" id="rp-errors">—</div><div class="kpi-sub">bloqueio, erro ou sem contato</div>
                 </div>
             </div>
-            <div class="panel">
-                <h3><i class="fas fa-server" style="color:var(--primary)"></i> Replicação por Agente</h3>
-                <table class="data-table">
-                    <thead><tr><th>Agente</th><th>Regras</th><th>Em Sync</th><th>Volume</th><th>Último Sync</th><th>Status</th></tr></thead>
-                    <tbody id="rp-agents-table"><tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Carregando...</td></tr></tbody>
-                </table>
-            </div>
+            <div id="rp-groups"><div class="panel" style="padding:20px;text-align:center;color:var(--text-muted)">Carregando...</div></div>
         </div>
 
         <!-- TAB: USERS (Segurança & Usuários — layout idêntico ao Agente) -->
@@ -1578,48 +1574,42 @@ function gbocToggleSidebarCollapse(){
         <div id="tab-storage" class="tab-section">
             <div class="panel">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:12px">
-                    <h3><i class="fas fa-hdd" style="color:var(--primary)"></i> Uso & Crescimento de Armazenamento Central</h3>
-                    <button class="btn btn-primary" onclick="rescanServerStorage()"><i class="fas fa-sync-alt"></i> Atualizar / Scan</button>
+                    <h3><i class="fas fa-hdd" style="color:var(--primary)"></i> Armazenamento dos Repositórios</h3>
+                    <button class="btn btn-primary" onclick="rescanServerStorage()"><i class="fas fa-sync-alt"></i> Atualizar</button>
                 </div>
 
                 <div class="kpi-grid" style="margin-bottom:20px">
                     <div class="kpi-card">
-                        <div class="kpi-header"><span>Capacidade Total</span><div class="kpi-icon blue"><i class="fas fa-database"></i></div></div>
-                        <div class="kpi-value" id="srv-storage-total">0 GB</div>
-                        <div class="kpi-sub">Servidor Host</div>
+                        <div class="kpi-header"><span>Guardado nos Repositórios</span><div class="kpi-icon blue"><i class="fas fa-database"></i></div></div>
+                        <div class="kpi-value" id="srv-storage-total">—</div>
+                        <div class="kpi-sub" id="srv-storage-count">—</div>
                     </div>
                     <div class="kpi-card">
-                        <div class="kpi-header"><span>Espaço Utilizado</span><div class="kpi-icon orange"><i class="fas fa-hdd"></i></div></div>
-                        <div class="kpi-value" id="srv-storage-used">0 GB</div>
-                        <div class="kpi-sub" id="srv-storage-percent">0% usado</div>
+                        <div class="kpi-header"><span>Crescimento</span><div class="kpi-icon orange"><i class="fas fa-hdd"></i></div></div>
+                        <div class="kpi-value" id="srv-storage-used">—</div>
+                        <div class="kpi-sub" id="srv-storage-percent">média por dia, últimos 30 dias</div>
                     </div>
                     <div class="kpi-card">
                         <div class="kpi-header"><span>Espaço Livre</span><div class="kpi-icon green"><i class="fas fa-check-circle"></i></div></div>
-                        <div class="kpi-value" id="srv-storage-free">0 GB</div>
-                        <div class="kpi-sub">Disponível</div>
+                        <div class="kpi-value" id="srv-storage-free">—</div>
+                        <div class="kpi-sub">nos repositórios em disco</div>
                     </div>
                 </div>
 
                 <div class="chart-panel" style="margin-bottom:20px">
                     <h4 style="margin-bottom:12px"><i class="fas fa-chart-line" style="color:var(--primary)"></i> Tendência de Crescimento de Armazenamento</h4>
                     <canvas id="server-storage-chart" style="max-height:260px"></canvas>
+                    <div style="font-size:.8em;color:var(--text-muted);margin-top:8px">O total sobe de uma vez quando um repositório é medido pela primeira vez: isso não é crescimento.</div>
                 </div>
 
                 <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Repositório / Volume</th>
-                            <th>Caminho Local</th>
-                            <th>Capacidade</th>
-                            <th>Utilizado</th>
-                            <th>Livre</th>
-                            <th>Uso (%)</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody id="table-server-storage">
-                        <tr><td colspan="7" style="text-align:center;color:var(--text-muted)">Carregando dados de armazenamento...</td></tr>
-                    </tbody>
+                    <thead><tr><th>Repositório</th><th>Agentes</th><th>Guardado</th><th>Capacidade</th><th>Livre</th><th>Crescimento/dia</th><th>Situação</th></tr></thead>
+                    <tbody id="table-server-storage"><tr><td colspan="7" style="text-align:center;color:var(--text-muted)">Carregando...</td></tr></tbody>
+                </table>
+                <h4 style="margin:24px 0 12px"><i class="fas fa-hdd" style="color:var(--primary)"></i> Discos dos servidores</h4>
+                <table class="data-table">
+                    <thead><tr><th>Servidor</th><th>Volume</th><th>Capacidade</th><th>Usado</th><th>Livre</th><th>Uso</th></tr></thead>
+                    <tbody id="table-server-volumes"></tbody>
                 </table>
             </div>
         </div>
@@ -3853,41 +3843,6 @@ function gbocToggleSidebarCollapse(){
             }catch(e){showTabPlaceholder('srv-alerts-table',6,'Erro ao carregar: '+e.message)}
         }
 
-        async function loadServerReplication(){
-            try{
-                const r = await fetch(`${API}/server/replication/overview`);
-                if(!r.ok){showTabPlaceholder('rp-agents-table',6,'Endpoint não disponível');return}
-                const d = await r.json();
-
-                document.getElementById('rp-rules').textContent = d.total_rules ?? 0;
-                document.getElementById('rp-syncing').textContent = d.syncing ?? 0;
-                document.getElementById('rp-volume').textContent = fmtBytes(d.total_bytes ?? 0);
-                document.getElementById('rp-errors').textContent = d.errors_24h ?? 0;
-
-                const tb = document.getElementById('rp-agents-table');
-                const agents = d.agents || [];
-                if(!agents.length){
-                    tb.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Sem dados de replicação</td></tr>';
-                    return;
-                }
-
-                tb.innerHTML = agents.map(a=>{
-                    const status = String(a.status || 'ok').toLowerCase();
-                    const badge = status === 'ok' ? 'badge-success' : (status === 'syncing' ? 'badge-info' : 'badge-error');
-                    return `<tr>
-                        <td style="font-weight:600">${a.hostname || '—'}</td>
-                        <td>${a.rules ?? 0}</td>
-                        <td>${a.syncing ?? 0}</td>
-                        <td>${fmtBytes(a.volume ?? 0)}</td>
-                        <td style="font-size:.82em;color:var(--text-muted)">${a.last_sync ? fmtDateTime(a.last_sync) : '—'}</td>
-                        <td><span class="badge ${badge}">${status.toUpperCase()}</span></td>
-                    </tr>`;
-                }).join('');
-            }catch(e){
-                showTabPlaceholder('rp-agents-table',6,'Erro ao carregar: '+e.message);
-            }
-        }
-
         // ── Segurança & Usuários ─────────────────────────────────────
         async function loadServerUsers(){
             if (typeof loadAllUsersModule === 'function') {
@@ -4822,7 +4777,7 @@ function gbocToggleSidebarCollapse(){
     <script src="/modules/agents/fleet_ops.js"></script>
     <script src="/modules/agents/fleet_overview.js?v=15.1.0"></script>
     <script src="/modules/agents/restore_tests.js"></script>
-    <script src="/modules/alerts/proactive_alerts.js?v=15.3.0"></script>
+    <script src="/modules/alerts/proactive_alerts.js?v=15.4.0"></script>
     <script src="/modules/agents/policies.js"></script>
     <script src="/modules/multitenant/commercial.js"></script>
     <script src="/modules/multitenant/multitenant.js"></script>

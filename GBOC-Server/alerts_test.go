@@ -24,7 +24,7 @@ func (e *env) sql(q string, a ...any) {
 }
 
 func (e *env) clean() {
-	for _, t := range []string{"proactive_alert_events", "proactive_alert_rules", "server_settings", "server_auth_roles", "msp_organizations"} {
+	for _, t := range []string{"agent_file_sync", "proactive_alert_events", "proactive_alert_rules", "server_settings", "server_auth_roles", "msp_organizations"} {
 		e.sql("DELETE FROM " + t)
 	}
 }

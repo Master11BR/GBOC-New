@@ -18,6 +18,7 @@ const (
 	RuleFull     = "disk_full_days"
 	RuleRepo     = "repo_usage_pct"
 	RuleVolume   = "volume_usage_pct"
+	RuleSync     = "file_sync_hours"
 )
 
 // Condition é uma situação que justifica alerta agora.
@@ -121,6 +122,34 @@ func Conditions(ctx context.Context, db *database.DB, limits map[string]float64,
 					Title:   fmt.Sprintf("%s: volume %s %.0f%% ocupado", d.host(id), database.Str(v["mountpoint"]), math.Floor(u/total*100)),
 					Message: "Livre: " + sizeText(total-u) + " de " + sizeText(total) + "."})
 			}
+		}
+	}
+	if lim, ok := limits[RuleSync]; ok {
+		rows, err := db.Rows(ctx, "SELECT * FROM agent_file_sync WHERE status IN ('BLOQUEADO', 'ERRO', 'ATENCAO') ORDER BY agent_id, group_key")
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range rows {
+			id, st := database.Str(v["agent_id"]), database.Str(v["status"])
+			if d.agent(id) == nil || !isTrue(v["enabled"]) {
+				continue
+			}
+			last := at(v["last_ok_at"])
+			if st != "BLOQUEADO" && !last.IsZero() && d.now.Sub(last).Hours() < lim {
+				continue
+			}
+			what := "com erro"
+			if st == "BLOQUEADO" {
+				what = "bloqueada, aguardando conferência"
+			}
+			msg := clip(database.Str(v["message"]), 600)
+			if last.IsZero() {
+				msg += " Nunca ficou em dia."
+			} else {
+				msg += " Último ciclo em dia: " + last.Format("02/01/2006 15:04") + "."
+			}
+			out = append(out, Condition{Rule: RuleSync, Key: id + ":" + database.Str(v["bucket"]) + "/" + database.Str(v["group_key"]), Agent: id,
+				Title: d.host(id) + ": sincronização entre servidores \"" + database.Str(v["name"]) + "\" " + what, Message: msg, Unsure: stale[id]})
 		}
 	}
 	return out, nil

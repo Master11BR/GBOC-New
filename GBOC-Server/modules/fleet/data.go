@@ -95,7 +95,8 @@ type data struct {
 	offline         int
 	agents          []*agent
 	hosts           map[string]string
-	runs            []*run // do período, em ordem de início
+	owner           map[string]*repo // agente|repo_id -> repositório
+	runs            []*run           // do período, em ordem de início
 	tasks           []*task
 	repos           []*repo
 	pendingFailures []database.Row
@@ -274,6 +275,7 @@ func load(ctx context.Context, db *database.DB, days int, tenant string, ids []s
 	// Repositórios (buckets) e histórico de tamanho
 	byRepo := map[string]*repo{}
 	owner := map[string]*repo{}
+	d.owner = owner
 	for _, r := range rows(`SELECT agent_id, repo_id, name, type, provider, path, target, size_bytes, free_bytes, capacity_bytes, size_recorded_at, last_backup
 			FROM agent_repositories WHERE removed_at IS NULL ORDER BY name, agent_id`) {
 		id := database.Str(r["agent_id"])

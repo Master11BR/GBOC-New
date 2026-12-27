@@ -328,7 +328,7 @@ func inventory(ctx context.Context, q db, id string, inv Obj) (map[string]int, e
 		fn  func(context.Context, db, string, []Obj) (int, int, error)
 	}{
 		{"tasks", tasks}, {"repositories", repositories}, {"task_executions", executions}, {"restores", restores},
-		{"verifications", verifications}, {"job_failures", jobFailures}, {"volumes", volumes},
+		{"verifications", verifications}, {"job_failures", jobFailures}, {"volumes", volumes}, {"file_sync", fileSync},
 	}
 	for _, s := range steps {
 		if _, ok := inv[s.key].([]any); !ok {
@@ -571,6 +571,28 @@ func volumes(ctx context.Context, q db, id string, list []Obj) (n, bad int, err 
 		if _, err = q.Exec(ctx, `INSERT INTO agent_volumes (agent_id, mountpoint, fstype, total_bytes, used_bytes, free_bytes, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (agent_id, mountpoint) DO NOTHING`,
 			id, m, cut(v["fstype"], 50), num(v["total_bytes"]), num(v["used_bytes"]), num(v["free_bytes"]), database.Now()); err != nil {
+			return
+		}
+		n++
+	}
+	return
+}
+
+// fileSync grava as pastas sincronizadas entre servidores. A lista do agente é completa: vazia quer dizer que ele saiu dos grupos.
+func fileSync(ctx context.Context, q db, id string, list []Obj) (n, bad int, err error) {
+	if _, err = q.Exec(ctx, "DELETE FROM agent_file_sync WHERE agent_id = $1", id); err != nil {
+		return
+	}
+	for _, v := range list {
+		key, bucket := txt(v["group_key"]), or(txt(v["bucket"]), "")
+		if key == nil || key == "" {
+			bad++
+			continue
+		}
+		if _, err = q.Exec(ctx, `INSERT INTO agent_file_sync (agent_id, group_key, bucket, name, folder, enabled, running, interval_minutes, status, message, failures, files, last_run_at, last_ok_at, synced_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) ON CONFLICT (agent_id, bucket, group_key) DO NOTHING`,
+			id, key, bucket, or(txt(v["name"]), database.Str(key)), txt(v["folder"]), flag(v["enabled"]), flag(v["running"]), id32(v["interval_minutes"]), cut(v["status"], 20), txt(v["message"]),
+			id32(v["failures"]), num(v["files"]), ts(v["last_run_at"]), ts(v["last_ok_at"]), database.Now()); err != nil {
 			return
 		}
 		n++

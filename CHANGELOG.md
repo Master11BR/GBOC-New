@@ -3,6 +3,11 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Sincronização entre servidores e armazenamento (`15.4.0`, 27/12/2026)
+- Tela **Replicação** mostra as pastas sincronizadas entre servidores: participantes, situação, último ciclo e motivo do bloqueio ou erro. Dados do Mini `2.0.30`. `GET /api/v1/server/replication/overview`.
+- Alerta novo: sincronização bloqueada (na hora) ou sem ficar em dia há mais de 1 hora.
+- Tela **Repositórios** convertida: tamanho, crescimento por dia, espaço livre e histórico, com o bucket usado por vários agentes contado uma vez. O que o agente não informa aparece como "não informado", não como zero.
+
 ### Exportar, importar e Reset das configurações (`15.3.1`, 27/12/2026)
 - **Exportar** gera um arquivo sem senhas, tokens nem webhooks. **Importar** lê esse arquivo (ou o do Server em Python), confere tudo antes e grava tudo ou nada. **Reset** volta ao padrão e apaga senha de e-mail, webhooks e Telegram; regras de alerta e histórico não mudam.
 - As três ações são só do administrador global e ficam na trilha de auditoria.
