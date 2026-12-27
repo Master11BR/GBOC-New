@@ -3122,7 +3122,8 @@ function gbocToggleSidebarCollapse(){
 
         async function exportSettings(){
             try{
-                const r=await fetch(`${API}/server/settings/export`,{method:'POST'});const d=await r.json();
+                const r=await fetch(`${API}/server/settings/export`,{method:'POST'});const d=await r.json().catch(()=>({}));
+                if(!r.ok) throw new Error(d.detail||d.message||('HTTP '+r.status));
                 const blob=new Blob([JSON.stringify(d,null,2)],{type:'application/json'});
                 const a=document.createElement('a');
                 a.href=URL.createObjectURL(blob);
@@ -3142,8 +3143,9 @@ function gbocToggleSidebarCollapse(){
                     headers:{'Content-Type':'application/json'},
                     body:JSON.stringify(data)
                 });
-                const d=await r.json();
-                alert(`Importadas: ${d.imported||0} configurações`);
+                const d=await r.json().catch(()=>({}));
+                if(!r.ok) throw new Error(d.detail||d.message||('HTTP '+r.status));
+                alert(`${d.imported||0} configurações alteradas${d.ignored?`; ${d.ignored} ignoradas (segredos ou itens que este servidor não usa)`:''}.`);
                 loadConfig();
             }catch(e){alert('Erro na importação: '+e.message)}
             input.value='';
@@ -3160,7 +3162,8 @@ function gbocToggleSidebarCollapse(){
             if(!ok) return;
             try{
                 const r=await fetch(`${API}/server/maintenance/cleanup`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-                const d=await r.json();
+                const d=await r.json().catch(()=>({}));
+                if(!r.ok) throw new Error(d.detail||d.message||('HTTP '+r.status));
                 const del=d.deleted||{};
                 const lines=Object.entries(del).map(([k,v])=>`${k}: ${v}`).join('\n');
                 if (window.gbocAlert) {
@@ -3175,7 +3178,7 @@ function gbocToggleSidebarCollapse(){
         }
 
         async function resetAllSettings(){
-            const ok = window.gbocConfirm ? await window.gbocConfirm('⚠️ ATENÇÃO: Isso vai resetar TODAS as configurações para os valores padrão do servidor.', {
+            const ok = window.gbocConfirm ? await window.gbocConfirm('⚠️ ATENÇÃO: Isso vai resetar TODAS as configurações para os valores padrão do servidor e apagar a senha de e-mail, os webhooks e o Telegram.', {
                 title: 'Resetar Configurações',
                 icon: 'fas fa-triangle-exclamation',
                 type: 'danger',
@@ -3185,7 +3188,9 @@ function gbocToggleSidebarCollapse(){
 
             if(!ok) return;
             try{
-                await fetch(`${API}/server/settings/reset`,{method:'POST'});
+                const r=await fetch(`${API}/server/settings/reset`,{method:'POST'});
+                const d=await r.json().catch(()=>({}));
+                if(!r.ok) throw new Error(d.detail||d.message||('HTTP '+r.status));
                 if (window.gbocAlert) await gbocAlert('Configurações resetadas para o padrão com sucesso.', { title: 'Reset Concluído', type: 'success' });
                 else alert('Configurações resetadas para padrão');
                 loadConfig();
@@ -4821,7 +4826,7 @@ function gbocToggleSidebarCollapse(){
     <script src="/modules/agents/policies.js"></script>
     <script src="/modules/multitenant/commercial.js"></script>
     <script src="/modules/multitenant/multitenant.js"></script>
-    <script src="/modules/users/users.js?v=15.3.0"></script>
+    <script src="/modules/users/users.js?v=15.3.1"></script>
     <script src="/modules/engine_migration/engine_migration.js"></script>
     <script src="/modules/hermes/hermes.js"></script>
 </body>

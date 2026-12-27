@@ -33,6 +33,9 @@ func Register(r chi.Router, s *api.Server, a *auth.Service) {
 	r.Get("/api/v1/server/info", h.info)
 	r.Get("/api/v1/server/settings", h.getSettings)
 	r.Put("/api/v1/server/settings", h.putSettings)
+	r.Post("/api/v1/server/settings/export", h.exportSettings)
+	r.Post("/api/v1/server/settings/import", h.importSettings)
+	r.Post("/api/v1/server/settings/reset", h.resetSettings)
 	r.Post("/api/v1/server/maintenance/cleanup", h.cleanup)
 }
 

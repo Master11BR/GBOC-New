@@ -1,6 +1,6 @@
 # GBOC Server em Go
 
-Versão atual: `15.3.0`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
+Versão atual: `15.3.1`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
 Os dois usam a porta 8000: rode um de cada vez.
 
 ## Executar
@@ -48,7 +48,7 @@ Para atender outras máquinas, defina `host` e configure HTTPS.
 
 Login, primeiro acesso, troca de senha; usuários, níveis de acesso e auditoria; painel inicial com Painel de Decisão, visão da frota (todos os agentes, tarefas e repositórios), agentes, detalhes, gerenciamento remoto; histórico de backups e jobs com falha;
 logs; pareamento; recebimento de heartbeat, sincronização completa, inventário, logs e estatísticas; retenção diária;
-alertas com aviso por e-mail, Telegram, Teams e webhook; configurações de sincronização, relatórios, retenção e notificações.
+alertas com aviso por e-mail, Telegram, Teams e webhook; configurações de sincronização, relatórios, retenção e notificações, com exportar, importar e Reset.
 
 ## Alertas e avisos
 
@@ -71,7 +71,7 @@ Tela **Operações > Alertas e Falhas**. Código em `modules/alerts` (motor e ro
 ## O que falta converter
 
 Rotas ainda não convertidas respondem `501 NOT_PORTED` e a tela mostra um aviso. Faltam: analytics detalhado,
-exportar/importar/restaurar configurações, relatórios, organizações/licença/faturamento, políticas,
+relatórios, organizações/licença/faturamento, políticas,
 instalação em massa, testes de restauração, armazenamento, ransomware, conformidade, replicação, RMM, migração de motores, Hermes, IA e portal do cliente.
 
 No PostgreSQL a retenção de logs ainda não apaga nada: falta o resumo diário que o Python grava antes de apagar.

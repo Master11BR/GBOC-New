@@ -80,12 +80,40 @@ func TestConfiguracoesESegredos(t *testing.T) {
 			t.Fatal(b)
 		}
 		e.want(200, "POST", "/api/v1/server/maintenance/cleanup", "{}")
+		// Exportar não leva segredo; importar o arquivo exportado devolve os valores; Reset apaga tudo.
+		e.want(200, "PUT", P, `{"notifications":{"smtp_password":"s3gredo-x"}}`)
+		file := e.want(200, "POST", P+"/export", "")
+		if strings.Contains(file, "s3gredo-x") || strings.Contains(file, "smtp_password") || strings.Contains(file, "webhook_url") || !strings.Contains(file, `"rpo_target_hours":"48"`) {
+			t.Fatal(file)
+		}
+		if b := e.want(200, "POST", P+"/import", `{"settings":{"reports":{"rpo_target_hours":{"value":12}},"notifications":{"smtp_password":"outra"},"ui":{"theme":"x"}}}`); !strings.Contains(b, `"ignored":2`) || val("reports/rpo_target_hours") != "12" || val("notifications/smtp_password") != "s3gredo-x" {
+			t.Fatal(b)
+		}
+		e.want(400, "POST", P+"/import", `{"settings":{"ui":{"theme":"x"}}}`)
+		e.want(400, "POST", P+"/import", `{"settings":{"reports":{"rpo_target_hours":"0","success_rate_goal":"50"}}}`)
+		if val("reports/success_rate_goal") != "95" {
+			t.Fatal("importação inválida não pode gravar pela metade")
+		}
+		e.want(200, "POST", P+"/reset", "")
+		if val("notifications/smtp_password") != "" || val("notifications/smtp_host") != "" || val("reports/rpo_target_hours") != "24" {
+			t.Fatal("restaurar padrão")
+		}
+		e.want(200, "POST", P+"/import", file)
+		if val("notifications/smtp_host") != "outro.com" || val("reports/rpo_target_hours") != "48" {
+			t.Fatal("importar o arquivo exportado")
+		}
+		if b := e.want(200, "GET", "/api/v1/users/audit", ""); !strings.Contains(b, "settings.reset") || !strings.Contains(b, "settings.export") || !strings.Contains(b, "settings.import") {
+			t.Fatal(b)
+		}
 		// Operador não vê nem muda configurações.
 		e.want(200, "POST", "/api/v1/users", `{"username":"op","password":"senha-forte","role":"operator"}`)
 		e.c.Jar = jar()
 		e.enter("op", "senha-forte")
 		e.want(403, "GET", P, "")
 		e.want(403, "PUT", P, `{}`)
+		for _, x := range []string{"export", "import", "reset"} {
+			e.want(403, "POST", P+"/"+x, "{}")
+		}
 		for _, x := range [][2]string{{"GET", "settings"}, {"PUT", "settings"}, {"PUT", "rules"}, {"POST", "test"}} {
 			e.want(403, x[0], "/api/v1/proactive-alerts/"+x[1], "{}")
 		}

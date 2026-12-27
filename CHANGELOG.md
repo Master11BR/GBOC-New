@@ -3,6 +3,11 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Exportar, importar e Reset das configurações (`15.3.1`, 27/12/2026)
+- **Exportar** gera um arquivo sem senhas, tokens nem webhooks. **Importar** lê esse arquivo (ou o do Server em Python), confere tudo antes e grava tudo ou nada. **Reset** volta ao padrão e apaga senha de e-mail, webhooks e Telegram; regras de alerta e histórico não mudam.
+- As três ações são só do administrador global e ficam na trilha de auditoria.
+- Corrigido na tela: Reset, Importar, Exportar e Manutenção mostravam sucesso mesmo quando o Server recusava.
+
 ### Notificações e alertas (`15.3.0`, 26/12/2026)
 - O Server em Go avisa por e-mail, **Telegram** (novo), Teams e webhook quando uma tarefa falha, o backup atrasa, um agente fica sem comunicação ou o espaço vai acabar. A mensagem traz a causa informada pelo agente. Avisa também quando normaliza.
 - Tela **Alertas e Falhas** convertida: regras, canais, teste de envio, reconhecer, encerrar e histórico. `/api/v1/proactive-alerts/*` e `/api/v1/server/alerts/overview`.
