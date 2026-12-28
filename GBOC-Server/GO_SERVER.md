@@ -1,6 +1,6 @@
 # GBOC Server em Go
 
-Versão atual: `16.0.0`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
+Versão atual: `16.0.1`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
 Os dois usam a porta 8000: rode um de cada vez.
 
 ## Executar

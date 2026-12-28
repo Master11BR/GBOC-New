@@ -163,6 +163,13 @@ func (h handler) heartbeat(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if allowed, msg, err := store.CanAddAgent(r.Context(), h.DB, h.Cfg.RootDir, id, database.Str(o["tenant_id"])); err != nil {
+		api.Internal(w, r, err)
+		return
+	} else if !allowed {
+		api.Fail(w, http.StatusForbidden, "LICENSE_LIMIT", msg)
+		return
+	}
 	if err := h.saveHeartbeat(r.Context(), id, o, api.IP(r)); err != nil {
 		api.Internal(w, r, err)
 		return
@@ -186,6 +193,13 @@ func (h handler) saveHeartbeat(ctx context.Context, id string, o store.Obj, ip s
 func (h handler) fullSync(w http.ResponseWriter, r *http.Request) {
 	id, o, ok := h.body(w, r)
 	if !ok {
+		return
+	}
+	if allowed, msg, err := store.CanAddAgent(r.Context(), h.DB, h.Cfg.RootDir, id, database.Str(o["tenant_id"])); err != nil {
+		api.Internal(w, r, err)
+		return
+	} else if !allowed {
+		api.Fail(w, http.StatusForbidden, "LICENSE_LIMIT", msg)
 		return
 	}
 	n, err := store.FullSync(r.Context(), h.DB, id, o, api.IP(r))

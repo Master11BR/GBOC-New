@@ -3,6 +3,13 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Correções de verdade operacional, segurança e Portal do Cliente (`16.0.1`, 28/12/2026)
+- **Políticas (`/api/v1/policies/{id}/apply`)**: envia de fato pelo túnel WebSocket e retorna `offline`/`failed`/`partial`/`completed` reais.
+- **Antivírus e Ransomware**: detecção real de EDR/AV local (inclui Kaspersky, Defender e outros serviços sem falso positivo) e `is_protected` / `worm_storage_locked` só ficam ativos quando há proteção real configurada.
+- **Conformidade**: `encryption_algorithm` reflete TLS e criptografia real dos blocos sincronizados, sem texto fixo.
+- **Relatórios e Portal**: 20 relatórios com consultas SQL próprias e Portal do Cliente reutilizando o mesmo motor por tenant (`RenderTenantReport`), além de liberar `GET /api/v1/portal/*` para usuários com perfil `client`.
+- **Licenciamento e Segurança**: bloqueio real de novos agentes quando a licença vence ou excede `max_agents` (`store.CanAddAgent`), proteção contra sequestro de agente entre organizações no `/api/v1/enroll`, script de instalação completo com `/api/v1/enroll/package`, isolamento multi-tenant no Hermes, chave de IA cifrada com `settings.Store.Seal` e proteção contra SSRF restrita a administradores globais.
+
 ### Paridade completa do GBOC Server em Go (`16.0.0`, 28/12/2026)
 - **Políticas e Instalação em Massa** (`modules/agents/policies_handler.go`): CRUD de políticas (`/api/v1/policies*`), verificação de conformidade, aplicação em lote, tokens de instalação com hash SHA-256 (`/api/v1/fleet/install-tokens*`), inscrição pública `/api/v1/enroll` e script `/api/v1/enroll/script`.
 - **Portal do Cliente** (`modules/portal/portal_handler.go`): `/api/v1/portal/summary`, `/reports`, `/reports/{code}`, `/invoices` e `/invoices/{period}` com isolamento por organização (`api.Tenant(r)`).

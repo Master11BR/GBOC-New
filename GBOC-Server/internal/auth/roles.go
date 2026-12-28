@@ -150,7 +150,7 @@ func need(r *http.Request) string {
 		return api.PermAll
 	case (p == "/api/v1/policies" || strings.HasPrefix(p, "/api/v1/policies/")) && !read:
 		return api.PermAll
-	case (p == "/api/v1/ai/config" || p == "/api/v1/ai/ollama/models/pull") && !read:
+	case p == "/api/v1/ai/config" || strings.HasPrefix(p, "/api/v1/ai/ollama/models"):
 		return api.PermAll
 	case strings.HasPrefix(p, "/api/v1/portal/"):
 		return api.PermDashboard

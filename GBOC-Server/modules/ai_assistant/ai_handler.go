@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 
 	"gboc-server/internal/api"
 	"gboc-server/internal/database"
+	"gboc-server/internal/settings"
 )
 
 type handler struct{ *api.Server }
@@ -77,11 +79,27 @@ func (h handler) saveConfig(w http.ResponseWriter, r *http.Request) {
 		api.Fail(w, http.StatusBadRequest, "INVALID_JSON", "Corpo JSON inválido.")
 		return
 	}
+	sec := settings.Store{DB: h.DB, Dir: h.Cfg.DataDir}
 	now := database.Now()
 	for k, v := range body {
 		val := strings.TrimSpace(fmt.Sprint(v))
 		if val == "********" {
 			continue
+		}
+		lk := strings.ToLower(k)
+		if lk == "ollama_url" && val != "" {
+			if _, err := validateAIURL(val); err != nil {
+				api.Fail(w, http.StatusBadRequest, "INVALID_URL", err.Error())
+				return
+			}
+		}
+		if val != "" && (strings.Contains(lk, "key") || strings.Contains(lk, "token") || strings.Contains(lk, "secret")) {
+			sealed, err := sec.Seal(val, "ai/"+k)
+			if err != nil {
+				api.Internal(w, r, err)
+				return
+			}
+			val = sealed
 		}
 		if _, err := h.DB.Exec(r.Context(), `INSERT INTO server_settings (category, key, value, type, updated_at)
 			VALUES ('ai', $1, $2, 'text', $3)
@@ -92,6 +110,18 @@ func (h handler) saveConfig(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.getConfig(w, r)
+}
+
+func validateAIURL(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
+		return "", fmt.Errorf("URL Ollama inválida (use http:// ou https://)")
+	}
+	h := strings.ToLower(u.Hostname())
+	if h == "169.254.169.254" || h == "metadata.google.internal" {
+		return "", fmt.Errorf("Endereço não permitido")
+	}
+	return strings.TrimRight(raw, "/"), nil
 }
 
 func (h handler) fleetSnapshot(ctx context.Context, tid string) (total, online, openAlerts int64, health float64, summary string) {
@@ -194,11 +224,21 @@ func (h handler) autoFix(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) ollamaModels(w http.ResponseWriter, r *http.Request) {
+	if api.Tenant(r) != "" {
+		api.Fail(w, http.StatusForbidden, "FORBIDDEN", "Somente administradores globais consultam modelos Ollama.")
+		return
+	}
 	cfg := h.loadConfigMap(r.Context())
 	host := strings.TrimRight(r.URL.Query().Get("host"), "/")
 	if host == "" {
 		host = strings.TrimRight(cfg["ollama_url"], "/")
 	}
+	validated, err := validateAIURL(host)
+	if err != nil {
+		api.Fail(w, http.StatusBadRequest, "INVALID_URL", err.Error())
+		return
+	}
+	host = validated
 	hc := &http.Client{Timeout: 4 * time.Second}
 	resp, err := hc.Get(host + "/api/tags")
 	if err != nil {

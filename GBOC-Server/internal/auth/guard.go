@@ -59,6 +59,13 @@ func (s *Service) Guard(next http.Handler) http.Handler {
 		case u == nil:
 			api.Fail(w, http.StatusUnauthorized, "AUTH_REQUIRED", "Autenticação necessária.")
 		case strings.EqualFold(u.Role, "client"):
+			read := r.Method == http.MethodGet || r.Method == http.MethodHead
+			if (read && strings.HasPrefix(r.URL.Path, "/api/v1/portal/")) ||
+				r.URL.Path == "/api/v1/users/status" ||
+				r.URL.Path == "/api/v1/auth/change-password" {
+				next.ServeHTTP(w, api.WithUser(r, u))
+				return
+			}
 			api.Fail(w, http.StatusForbidden, "PORTAL_ONLY", "Seu acesso é ao Portal do Cliente.")
 		case isAgent && (!u.Admin() || u.TenantID != ""):
 			api.Fail(w, http.StatusForbidden, "FORBIDDEN", "Rota reservada aos agentes.")

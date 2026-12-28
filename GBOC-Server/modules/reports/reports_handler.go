@@ -613,10 +613,28 @@ func (h handler) buildReport(ctx context.Context, ref string, days int, agentIDs
 	}
 
 	switch spec.Code {
+	case "REP-02":
+		if err := h.fillRPO(&rep, ctx, agentIDs, tenantID); err != nil {
+			return builtReport{}, err
+		}
+	case "REP-05":
+		if err := h.fillCoverageGaps(&rep, ctx, agents, runs); err != nil {
+			return builtReport{}, err
+		}
+	case "REP-06":
+		if err := h.fillStorage(&rep, ctx, agents, agentIDs, tenantID); err != nil {
+			return builtReport{}, err
+		}
+	case "REP-07":
+		fillThroughput(&rep, runs)
 	case "REP-08":
 		h.fillFleetInventory(&rep, agents)
-	case "REP-06", "REP-20":
-		if err := h.fillStorage(&rep, ctx, agents, agentIDs, tenantID); err != nil {
+	case "REP-09":
+		if err := h.fillRestores(&rep, ctx, agentIDs, tenantID); err != nil {
+			return builtReport{}, err
+		}
+	case "REP-10":
+		if err := h.fillDRReadiness(&rep, ctx, agents, agentIDs, tenantID); err != nil {
 			return builtReport{}, err
 		}
 	case "REP-11":
@@ -627,12 +645,30 @@ func (h handler) buildReport(ctx context.Context, ref string, days int, agentIDs
 		if err := h.fillAudit(&rep, ctx, days, tenantID); err != nil {
 			return builtReport{}, err
 		}
-	case "REP-13", "REP-14":
+	case "REP-13":
 		if err := h.fillFinOps(&rep, ctx, agents, runs, tenantID); err != nil {
 			return builtReport{}, err
 		}
+	case "REP-14":
+		if err := h.fillCloudCost(&rep, ctx, agentIDs, tenantID); err != nil {
+			return builtReport{}, err
+		}
+	case "REP-15":
+		if err := h.fillResources(&rep, ctx, days, agentIDs, tenantID); err != nil {
+			return builtReport{}, err
+		}
+	case "REP-16":
+		fillBackupWindow(&rep, runs)
 	case "REP-17":
 		if err := h.fillLogs(&rep, ctx, days, agentIDs, tenantID); err != nil {
+			return builtReport{}, err
+		}
+	case "REP-18":
+		fillTaskScorecard(&rep, runs)
+	case "REP-19":
+		fillAnomalies(&rep, runs)
+	case "REP-20":
+		if err := h.fillRetentionSnapshots(&rep, ctx, agentIDs, tenantID); err != nil {
 			return builtReport{}, err
 		}
 	default:

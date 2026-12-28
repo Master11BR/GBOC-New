@@ -207,6 +207,9 @@ func (s Store) aead(create bool) (cipher.AEAD, error) {
 	return cipher.NewGCM(b)
 }
 
+func (s Store) Seal(v, name string) (string, error) { return s.seal(v, name) }
+func (s Store) Open(v, name string) (string, error) { return s.open(v, name) }
+
 func (s Store) seal(v, name string) (string, error) {
 	g, err := s.aead(true)
 	if err != nil {

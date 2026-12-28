@@ -111,8 +111,28 @@ func (h handler) mesh(w http.ResponseWriter, r *http.Request) {
 	api.OK(w, map[string]any{"nodes": nodes, "count": len(nodes)})
 }
 
+func (h handler) authorizeAgent(w http.ResponseWriter, r *http.Request, aid string) bool {
+	row, err := database.One(r.Context(), h.DB, "SELECT tenant_id FROM agents WHERE agent_id = $1", aid)
+	if err != nil {
+		api.Internal(w, r, err)
+		return false
+	}
+	if row == nil {
+		api.Fail(w, http.StatusNotFound, "NOT_FOUND", "Agente não encontrado.")
+		return false
+	}
+	if tid := api.Tenant(r); tid != "" && database.Str(row["tenant_id"]) != tid {
+		api.Fail(w, http.StatusNotFound, "NOT_FOUND", "Agente não encontrado.")
+		return false
+	}
+	return true
+}
+
 func (h handler) heal(w http.ResponseWriter, r *http.Request) {
 	aid := chi.URLParam(r, "agent_id")
+	if !h.authorizeAgent(w, r, aid) {
+		return
+	}
 	var body struct {
 		Action string `json:"action"`
 	}
@@ -142,6 +162,9 @@ func (h handler) burstSync(w http.ResponseWriter, r *http.Request) {
 		api.Fail(w, http.StatusBadRequest, "INVALID", "Informe agent_id e messages.")
 		return
 	}
+	if !h.authorizeAgent(w, r, body.AgentID) {
+		return
+	}
 	now := database.Now()
 	_, err := h.DB.Exec(r.Context(), `INSERT INTO hermes_agent_stats (agent_id, pending_messages, burst_sync_count, last_burst_sync_at, updated_at)
 		VALUES ($1, 0, 1, $2, $2)
@@ -157,6 +180,9 @@ func (h handler) burstSync(w http.ResponseWriter, r *http.Request) {
 
 func (h handler) updateStats(w http.ResponseWriter, r *http.Request) {
 	aid := chi.URLParam(r, "agent_id")
+	if !h.authorizeAgent(w, r, aid) {
+		return
+	}
 	var body struct {
 		PendingMessages int64   `json:"pending_messages"`
 		MeshPeersOnline int64   `json:"mesh_peers_online"`

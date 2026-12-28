@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +17,7 @@ import (
 
 	"gboc-server/internal/api"
 	"gboc-server/internal/database"
+	"gboc-server/internal/store"
 )
 
 func registerPolicies(r chi.Router, h handler) {
@@ -33,6 +36,7 @@ func registerPolicies(r chi.Router, h handler) {
 	})
 	r.Post("/api/v1/enroll", h.enrollAgent)
 	r.Get("/api/v1/enroll/script", h.enrollScript)
+	r.Get("/api/v1/enroll/package", h.enrollPackage)
 }
 
 func (h handler) listPolicies(w http.ResponseWriter, r *http.Request) {
@@ -317,6 +321,7 @@ func (h handler) applyPolicy(w http.ResponseWriter, r *http.Request) {
 		filterSet[id] = true
 	}
 	results := []map[string]any{}
+	applied := 0
 	for _, a := range agents {
 		aid := database.Str(a["agent_id"])
 		if len(filterSet) > 0 && !filterSet[aid] {
@@ -325,22 +330,79 @@ func (h handler) applyPolicy(w http.ResponseWriter, r *http.Request) {
 		if len(filterSet) == 0 && !policyTargets(pol, aid, database.Str(a["tenant_id"])) {
 			continue
 		}
-		st := "queued"
-		if h.WS.Connected(aid) {
-			st = "applied"
+		if !h.WS.Connected(aid) {
+			results = append(results, map[string]any{
+				"agent_id": aid,
+				"hostname": database.Str(a["hostname"]),
+				"status":   "offline",
+				"detail":   "Agente desconectado do túnel WebSocket; nenhuma alteração aplicada.",
+			})
+			continue
 		}
-		results = append(results, map[string]any{
-			"agent_id": aid,
-			"hostname": database.Str(a["hostname"]),
-			"status":   st,
-		})
+		res, werr := h.WS.Request(r.Context(), aid, map[string]any{
+			"type":    "command",
+			"command": "api_request",
+			"data": map[string]any{
+				"method": http.MethodPost,
+				"path":   "/api/v1/policies/apply",
+				"body": map[string]any{
+					"policy_id":   pid,
+					"name":        database.Str(pol["name"]),
+					"task_filter": database.Str(pol["task_filter"]),
+					"settings":    parseJSON(pol["settings"], map[string]any{}),
+				},
+				"timeout": 30,
+			},
+		}, 35*time.Second)
+		if werr != nil {
+			results = append(results, map[string]any{
+				"agent_id": aid,
+				"hostname": database.Str(a["hostname"]),
+				"status":   "error",
+				"detail":   werr.Error(),
+			})
+			continue
+		}
+		sc := int(database.Int(res["status_code"]))
+		switch {
+		case sc >= 200 && sc < 300:
+			applied++
+			results = append(results, map[string]any{
+				"agent_id": aid,
+				"hostname": database.Str(a["hostname"]),
+				"status":   "applied",
+			})
+		case sc == http.StatusNotFound || sc == http.StatusNotImplemented:
+			results = append(results, map[string]any{
+				"agent_id": aid,
+				"hostname": database.Str(a["hostname"]),
+				"status":   "unsupported",
+				"detail":   fmt.Sprintf("Agente não suporta aplicação remota de políticas (HTTP %d).", sc),
+			})
+		default:
+			results = append(results, map[string]any{
+				"agent_id": aid,
+				"hostname": database.Str(a["hostname"]),
+				"status":   "error",
+				"detail":   fmt.Sprintf("Agente respondeu HTTP %d.", sc),
+			})
+		}
 	}
-	_, _ = h.DB.Exec(r.Context(), "UPDATE backup_policies SET last_applied_at = $1 WHERE id = $2", database.Now(), pid)
+	jobStatus := "failed"
+	if len(results) > 0 && applied == len(results) {
+		jobStatus = "completed"
+	} else if applied > 0 {
+		jobStatus = "partial"
+	}
+	if applied > 0 {
+		_, _ = h.DB.Exec(r.Context(), "UPDATE backup_policies SET last_applied_at = $1 WHERE id = $2", database.Now(), pid)
+	}
 	api.OK(w, map[string]any{
 		"job": map[string]any{
 			"id":        fmt.Sprintf("pol-%d-%d", pid, time.Now().Unix()),
 			"policy_id": pid,
-			"status":    "completed",
+			"status":    jobStatus,
+			"applied":   applied,
 			"targets":   len(results),
 			"results":   results,
 		},
@@ -479,10 +541,41 @@ func (h handler) enrollAgent(w http.ResponseWriter, r *http.Request) {
 	if host == "" {
 		host = aid
 	}
-	tid := database.Str(tok["tenant_id"])
+	tid := strings.TrimSpace(database.Str(tok["tenant_id"]))
+	tokID := database.Int(tok["id"])
 	now := database.Now()
 	ip := api.IP(r)
-	_, err := h.DB.Exec(r.Context(), `INSERT INTO agents (agent_id, hostname, ip_address, os_info, agent_version, registered_at, last_heartbeat, status, tenant_id, tenant_locked, agent_type)
+
+	existing, err := database.One(r.Context(), h.DB, "SELECT tenant_id, tenant_locked FROM agents WHERE agent_id = $1", aid)
+	if err != nil {
+		api.Internal(w, r, err)
+		return
+	}
+	if existing != nil {
+		exTenant := strings.TrimSpace(database.Str(existing["tenant_id"]))
+		exLocked := database.Int(existing["tenant_locked"]) == 1
+		if b, ok := existing["tenant_locked"].(bool); ok {
+			exLocked = b
+		}
+		if (exTenant != "" && exTenant != tid) || (exLocked && exTenant != tid) {
+			_, _ = h.DB.Exec(r.Context(), `INSERT INTO agent_enrollments (token_id, agent_id, hostname, ip_address, tenant_id, status, message, created_at)
+				VALUES ($1,$2,$3,$4,$5,'rejected','Agente já vinculado a outra organização',$6)`, tokID, aid, host, ip, nullStr(tid), now)
+			api.Fail(w, http.StatusForbidden, "TENANT_CONFLICT", "Agente já vinculado a outra organização — inscrição recusada.")
+			return
+		}
+	} else {
+		if allowed, limMsg, lerr := store.CanAddAgent(r.Context(), h.DB, h.Cfg.RootDir, aid, tid); lerr != nil {
+			api.Internal(w, r, lerr)
+			return
+		} else if !allowed {
+			_, _ = h.DB.Exec(r.Context(), `INSERT INTO agent_enrollments (token_id, agent_id, hostname, ip_address, tenant_id, status, message, created_at)
+				VALUES ($1,$2,$3,$4,$5,'rejected',$6,$7)`, tokID, aid, host, ip, nullStr(tid), limMsg, now)
+			api.Fail(w, http.StatusForbidden, "LICENSE_LIMIT", limMsg)
+			return
+		}
+	}
+
+	_, err = h.DB.Exec(r.Context(), `INSERT INTO agents (agent_id, hostname, ip_address, os_info, agent_version, registered_at, last_heartbeat, status, tenant_id, tenant_locked, agent_type)
 		VALUES ($1,$2,$3,$4,$5,$6,$6,'online',$7,$8,$9)
 		ON CONFLICT (agent_id) DO UPDATE SET hostname=EXCLUDED.hostname, ip_address=EXCLUDED.ip_address,
 		os_info=COALESCE(NULLIF(EXCLUDED.os_info,''), agents.os_info),
@@ -495,7 +588,6 @@ func (h handler) enrollAgent(w http.ResponseWriter, r *http.Request) {
 		api.Internal(w, r, err)
 		return
 	}
-	tokID := database.Int(tok["id"])
 	_, _ = h.DB.Exec(r.Context(), "UPDATE install_tokens SET uses = uses + 1, last_used_at = $1 WHERE id = $2", now, tokID)
 	_, _ = h.DB.Exec(r.Context(), `INSERT INTO agent_enrollments (token_id, agent_id, hostname, ip_address, tenant_id, status, message, created_at)
 		VALUES ($1,$2,$3,$4,$5,'enrolled','Inscrito via token',$6)`, tokID, aid, host, ip, nullStr(tid), now)
@@ -505,6 +597,43 @@ func (h handler) enrollAgent(w http.ResponseWriter, r *http.Request) {
 		"tenant_id":   tid,
 		"pairing_key": h.auth.Key(),
 	})
+}
+
+func (h handler) findAgentPackage() string {
+	candidates := []string{}
+	if env := strings.TrimSpace(os.Getenv("GBOC_AGENT_PACKAGE")); env != "" {
+		candidates = append(candidates, env)
+	}
+	candidates = append(candidates,
+		filepath.Join(h.Cfg.RootDir, "data", "updates", "gboc-agent.exe"),
+		filepath.Join(h.Cfg.RootDir, "data", "updates", "gboc-agent.zip"),
+		filepath.Join(h.Cfg.RootDir, "..", "..", "gboc-engine", "bin", "gboc-agent.exe"),
+	)
+	for _, p := range candidates {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p
+		}
+	}
+	return ""
+}
+
+func filepathBase(p string) string {
+	return filepath.Base(p)
+}
+
+func (h handler) enrollPackage(w http.ResponseWriter, r *http.Request) {
+	tok, code, msg := h.validateInstallToken(r, r.URL.Query().Get("token"))
+	if tok == nil {
+		api.Fail(w, code, "INVALID_TOKEN", msg)
+		return
+	}
+	pkgPath := h.findAgentPackage()
+	if pkgPath == "" {
+		api.Fail(w, http.StatusNotFound, "PACKAGE_NOT_FOUND", "Nenhum pacote do GBOC Agent publicado no Server.")
+		return
+	}
+	w.Header().Set("Content-Disposition", "attachment; filename="+filepathBase(pkgPath))
+	http.ServeFile(w, r, pkgPath)
 }
 
 func (h handler) enrollScript(w http.ResponseWriter, r *http.Request) {
@@ -519,14 +648,27 @@ func (h handler) enrollScript(w http.ResponseWriter, r *http.Request) {
 		scheme = "https"
 	}
 	serverURL := fmt.Sprintf("%s://%s", scheme, r.Host)
-	script := fmt.Sprintf(`# GBOC Agent Auto-Enroll Script
+	script := fmt.Sprintf(`# GBOC Agent Auto-Install & Enroll Script
 $ErrorActionPreference = 'Stop'
 $ServerUrl = '%s'
 $Token = '%s'
+$InstallDir = 'C:\Program Files\GBOC-Agent'
+$DataDir = Join-Path $InstallDir 'data'
+New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
+
 $AgentId = $env:COMPUTERNAME.ToLower()
 $body = @{ token = $Token; agent_id = $AgentId; hostname = $env:COMPUTERNAME; os_info = 'windows'; agent_type = 'full' } | ConvertTo-Json
 $resp = Invoke-RestMethod -Method Post -Uri "$ServerUrl/api/v1/enroll" -ContentType 'application/json' -Body $body
-Write-Output "GBOC Agent inscrito: $($resp.agent_id)"
+
+$pkgFile = Join-Path $InstallDir 'gboc-agent.exe'
+Invoke-WebRequest -UseBasicParsing -Uri "$ServerUrl/api/v1/enroll/package?token=$([uri]::EscapeDataString($Token))" -OutFile $pkgFile
+
+$cfg = @{ server_url = $ServerUrl; agent_id = $resp.agent_id; agent_key = $resp.pairing_key } | ConvertTo-Json
+$cfg | Set-Content -Path (Join-Path $DataDir 'gboc_server.json') -Encoding UTF8
+
+& $pkgFile servico instalar -data $DataDir -server $ServerUrl -agent-id $resp.agent_id -agent-key $resp.pairing_key
+& $pkgFile servico iniciar
+Write-Output "GBOC Agent instalado e inscrito: $($resp.agent_id)"
 `, serverURL, strings.TrimSpace(token))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	_, _ = w.Write([]byte(script))

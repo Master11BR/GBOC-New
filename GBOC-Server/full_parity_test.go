@@ -59,7 +59,7 @@ func TestParidadeCompletaGoServer(t *testing.T) {
 		if b := e.want(200, "GET", "/api/v1/policies/compliance", ""); !strings.Contains(b, `"a-mini"`) {
 			t.Fatalf("policies compliance: %s", b)
 		}
-		if b := e.want(200, "POST", "/api/v1/policies/1/apply", `{}`); !strings.Contains(b, `"completed"`) {
+		if b := e.want(200, "POST", "/api/v1/policies/1/apply", `{}`); !strings.Contains(b, `"offline"`) || !strings.Contains(b, `"failed"`) {
 			t.Fatalf("apply policy: %s", b)
 		}
 

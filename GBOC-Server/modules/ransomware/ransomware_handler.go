@@ -72,15 +72,20 @@ func (h handler) loadOverviewData(ctx context.Context, tenantID string) (map[str
 		immUpdated[aid] = database.Str(r["updated_at"])
 	}
 
-	integRows, err := h.DB.Rows(ctx, `SELECT agent_id, COALESCE(SUM(failures), 0) AS failures, MAX(last_run_at) AS last_run_at
+	integRows, err := h.DB.Rows(ctx, `SELECT agent_id,
+		SUM(CASE WHEN enabled = TRUE THEN 1 ELSE 0 END) AS enabled_n,
+		COALESCE(SUM(failures), 0) AS failures,
+		MAX(last_run_at) AS last_run_at
 		FROM agent_integrity GROUP BY agent_id`)
 	if err != nil {
 		return nil, err
 	}
+	integEnabled := map[string]int64{}
 	integFail := map[string]int64{}
 	integLast := map[string]string{}
 	for _, r := range integRows {
 		aid := database.Str(r["agent_id"])
+		integEnabled[aid] = database.Int(r["enabled_n"])
 		integFail[aid] = database.Int(r["failures"])
 		integLast[aid] = database.Str(r["last_run_at"])
 	}
@@ -103,19 +108,29 @@ func (h handler) loadOverviewData(ctx context.Context, tenantID string) (map[str
 		aid := database.Str(a["agent_id"])
 		imm := immByAgent[aid]
 		var canaries int64
-		engineGuard := false
+		immEnabled := false
 		if imm != nil {
 			canaries = database.Int(imm["protected_folders_count"])
-			if b, ok := imm["engine_guard"].(bool); ok && b {
-				engineGuard = true
+			if b, ok := imm["enabled"].(bool); ok && b && canaries > 0 {
+				immEnabled = true
 			}
-			if canaries > 0 || engineGuard {
+			if b, ok := imm["worm_enabled"].(bool); ok && b {
 				wormLocked = true
+				immEnabled = true
+			}
+			if b, ok := imm["object_lock"].(bool); ok && b {
+				wormLocked = true
+				immEnabled = true
+			}
+			if canaries > 0 {
+				wormLocked = true
+				immEnabled = true
 			}
 		}
 		fails := integFail[aid]
 		alertsN := openAlerts[aid]
-		isProtected := (strings.EqualFold(database.Str(a["status"]), "online") && fails == 0 && alertsN == 0) || (engineGuard && fails == 0)
+		hasRealProtection := canaries > 0 || immEnabled || (integEnabled[aid] > 0 && integLast[aid] != "" && fails == 0)
+		isProtected := hasRealProtection && fails == 0 && alertsN == 0
 		if isProtected {
 			protectedAgents++
 		}
@@ -285,26 +300,70 @@ func (h handler) modules(w http.ResponseWriter, r *http.Request) {
 	api.OK(w, map[string]any{"modules": mods})
 }
 
+func parseLocalAVOutput(raw string) (installed, active bool, name string) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return false, false, "Nenhum antivírus/EDR detectado"
+	}
+	var res struct {
+		Installed bool   `json:"installed"`
+		Active    bool   `json:"active"`
+		Name      string `json:"name"`
+	}
+	if err := json.Unmarshal([]byte(raw), &res); err != nil {
+		return false, false, "Nenhum antivírus/EDR detectado"
+	}
+	name = strings.TrimSpace(res.Name)
+	if name == "" && !res.Installed {
+		name = "Nenhum antivírus/EDR detectado"
+	}
+	return res.Installed, res.Active, name
+}
+
 func detectLocalAV() (installed, active bool, name string) {
 	avCache.mu.Lock()
 	defer avCache.mu.Unlock()
 	if time.Now().Before(avCache.expiresAt) {
 		return avCache.installed, avCache.active, avCache.name
 	}
-	installed, active, name = true, true, "Windows Defender"
+	installed, active, name = false, false, "Nenhum antivírus/EDR detectado"
 	if runtime.GOOS == "windows" {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command",
-			`Get-CimInstance -Namespace root\SecurityCenter2 -ClassName AntivirusProduct -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty displayName`)
-		out, err := cmd.Output()
-		if err == nil {
-			if s := strings.TrimSpace(string(out)); s != "" {
-				name = s
-			}
+		ps := `$out = @{ installed = $false; active = $false; name = 'Nenhum antivírus/EDR detectado' }
+$av = Get-CimInstance -Namespace root\SecurityCenter2 -ClassName AntivirusProduct -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($av) {
+    $out.installed = $true
+    $out.name = [string]$av.displayName
+    $out.active = (([int]$av.productState -band 0x1000) -ne 0)
+}
+if (-not $out.installed) {
+    $svcs = Get-Service -ErrorAction SilentlyContinue | Where-Object {
+        $_.Name -match '^(AVP|klnagent|kesl|ksde|CSFalconService|SentinelAgent|EPSecurityService|vsserv|ekrn|Sophos|ntrtscan|SepMasterService|mfemms|MBAMService)'
+    }
+    $running = $svcs | Where-Object { $_.Status -eq 'Running' } | Select-Object -First 1
+    $pick = if ($running) { $running } else { $svcs | Select-Object -First 1 }
+    if ($pick) {
+        $out.installed = $true
+        $out.name = if ($pick.DisplayName) { [string]$pick.DisplayName } else { [string]$pick.Name }
+        $out.active = ($pick.Status -eq 'Running')
+    }
+}
+if (-not $out.installed) {
+    $mp = Get-MpComputerStatus -ErrorAction SilentlyContinue
+    if ($mp) {
+        $out.installed = $true
+        $out.name = 'Windows Defender'
+        $out.active = [bool]$mp.RealTimeProtectionEnabled
+    }
+}
+$out | ConvertTo-Json -Compress`
+		cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", ps)
+		if out, err := cmd.Output(); err == nil {
+			installed, active, name = parseLocalAVOutput(string(out))
 		}
 	} else {
-		name = "Proteção local (" + runtime.GOOS + ")"
+		name = "Verificação AV indisponível (" + runtime.GOOS + ")"
 	}
 	avCache.installed = installed
 	avCache.active = active

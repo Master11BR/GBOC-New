@@ -540,10 +540,45 @@ func (h handler) overview(w http.ResponseWriter, r *http.Request) {
 		lgpdStatus = "WARNING"
 	}
 
+	tlsActive := strings.TrimSpace(h.Cfg.TLSCert) != "" && strings.TrimSpace(h.Cfg.TLSKey) != ""
+	backupEnc := false
+	encAlgo := ""
+	opRows, _ := h.DB.Rows(ctx, `SELECT b.payload_json FROM agent_inventory_blocks b
+		LEFT JOIN agents a ON a.agent_id = b.agent_id WHERE b.block IN ('operation', 'immutability')`)
+	for _, r := range opRows {
+		var m map[string]any
+		if json.Unmarshal([]byte(database.Str(r["payload_json"])), &m) == nil && m != nil {
+			if b, ok := m["encrypted"].(bool); ok && b {
+				backupEnc = true
+			}
+			if alg := strings.TrimSpace(database.Str(m["encryption_algorithm"])); alg != "" {
+				backupEnc = true
+				encAlgo = alg
+			}
+		}
+	}
+	encSummary := "Sem criptografia confirmada (HTTP)"
+	switch {
+	case backupEnc && tlsActive:
+		if encAlgo != "" {
+			encSummary = encAlgo + " / TLS"
+		} else {
+			encSummary = "Criptografia de backup ativa / TLS"
+		}
+	case backupEnc:
+		if encAlgo != "" {
+			encSummary = encAlgo + " (servidor HTTP)"
+		} else {
+			encSummary = "Criptografia de backup ativa (servidor HTTP)"
+		}
+	case tlsActive:
+		encSummary = "TLS no servidor / backup sem criptografia confirmada"
+	}
+
 	api.OK(w, map[string]any{
 		"score":                 avgScore,
 		"lgpd_status":           lgpdStatus,
-		"encryption_algorithm":  "AES-256-GCM / TLS 1.3",
+		"encryption_algorithm":  encSummary,
 		"ecosystem_total_nodes": len(ecosystem),
 		"agents":                ecosystem,
 	})

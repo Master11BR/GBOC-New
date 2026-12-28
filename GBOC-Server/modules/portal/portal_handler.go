@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/csv"
 	"fmt"
-	"html"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,6 +13,7 @@ import (
 
 	"gboc-server/internal/api"
 	"gboc-server/internal/database"
+	"gboc-server/modules/reports"
 )
 
 type handler struct{ *api.Server }
@@ -171,41 +171,29 @@ func (h handler) report(w http.ResponseWriter, r *http.Request) {
 		api.Fail(w, http.StatusNotFound, "NOT_FOUND", "Relatório não disponível no portal")
 		return
 	}
-	agents, err := h.DB.Rows(r.Context(), "SELECT hostname, status, agent_version, last_heartbeat FROM agents WHERE tenant_id = $1 ORDER BY hostname", tid)
+	days := api.QInt(r, "days", 30, 1, 365)
+	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
+	if format == "" {
+		format = "html"
+	}
+	if format != "html" && format != "embed" && format != "csv" {
+		api.Fail(w, http.StatusBadRequest, "INVALID_FORMAT", "Formato inválido. Use html, embed ou csv.")
+		return
+	}
+	ct, fn, body, notFound, err := reports.RenderTenantReport(r.Context(), h.Server, meta["code"], days, tid, format)
 	if err != nil {
 		api.Internal(w, r, err)
 		return
 	}
-	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
-	if format == "csv" {
-		var buf bytes.Buffer
-		buf.Write([]byte{0xEF, 0xBB, 0xBF})
-		cw := csv.NewWriter(&buf)
-		cw.Comma = ';'
-		_ = cw.Write([]string{meta["code"], meta["name"], tid})
-		_ = cw.Write([]string{"Hostname", "Status", "Versão", "Último Heartbeat"})
-		for _, a := range agents {
-			_ = cw.Write([]string{database.Str(a["hostname"]), database.Str(a["status"]), database.Str(a["agent_version"]), database.Str(a["last_heartbeat"])})
-		}
-		cw.Flush()
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s_%s.csv", meta["code"], time.Now().Format("20060102")))
-		_, _ = w.Write(buf.Bytes())
+	if notFound {
+		api.Fail(w, http.StatusNotFound, "NOT_FOUND", "Relatório não encontrado")
 		return
 	}
-	var b strings.Builder
-	b.WriteString("<h1>" + html.EscapeString(meta["code"]+" — "+meta["name"]) + "</h1>")
-	b.WriteString("<p>Organização: " + html.EscapeString(tid) + " · Agentes: " + strconv.Itoa(len(agents)) + "</p>")
-	b.WriteString("<table><thead><tr><th>Hostname</th><th>Status</th><th>Versão</th><th>Último Heartbeat</th></tr></thead><tbody>")
-	for _, a := range agents {
-		b.WriteString("<tr><td>" + html.EscapeString(database.Str(a["hostname"])) + "</td><td>" +
-			html.EscapeString(database.Str(a["status"])) + "</td><td>" +
-			html.EscapeString(database.Str(a["agent_version"])) + "</td><td>" +
-			html.EscapeString(database.Str(a["last_heartbeat"])) + "</td></tr>")
+	w.Header().Set("Content-Type", ct)
+	if fn != "" {
+		w.Header().Set("Content-Disposition", "attachment; filename="+fn)
 	}
-	b.WriteString("</tbody></table>")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write([]byte(b.String()))
+	_, _ = w.Write(body)
 }
 
 func (h handler) invoices(w http.ResponseWriter, r *http.Request) {
