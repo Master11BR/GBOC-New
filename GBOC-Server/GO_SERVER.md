@@ -1,6 +1,6 @@
 # GBOC Server em Go
 
-Versão atual: `15.5.0`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
+Versão atual: `15.7.0`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
 Os dois usam a porta 8000: rode um de cada vez.
 
 ## Executar
@@ -49,8 +49,10 @@ Para atender outras máquinas, defina `host` e configure HTTPS.
 Login, primeiro acesso, troca de senha; usuários, níveis de acesso e auditoria; painel inicial com Painel de Decisão, visão da frota (todos os agentes, tarefas e repositórios), agentes, detalhes, gerenciamento remoto; histórico de backups e jobs com falha;
 logs; pareamento; recebimento de heartbeat, sincronização completa, inventário, logs e estatísticas; retenção diária;
 alertas com aviso por e-mail, Telegram, Teams e webhook; configurações de sincronização, relatórios, retenção e notificações, com exportar, importar e Reset;
+relatórios executivos e consolidados (`/api/v1/reports/*` em Go), agregação diária de logs (`agent_log_daily`) e blocos de inventário (`agent_inventory_blocks`);
 armazenamento dos repositórios; sincronização entre servidores (tela Replicação, dados do bloco `file_sync` do Mini `2.0.30`);
-organizações (tela Multi-Tenant MSP): cadastro, limite de agentes e agentes de cada empresa.
+organizações (tela Multi-Tenant MSP): cadastro, limite de agentes e agentes de cada empresa;
+testes de restauração, verificação dos buckets e restaurações (tela Restaurar e Validar, dados do Mini `2.0.33`; só consulta, o agente é quem executa).
 
 ## Alertas e avisos
 
@@ -62,6 +64,7 @@ Tela **Operações > Alertas e Falhas**. Código em `modules/alerts` (motor e ro
 | Backup atrasado | 2 h além do prazo da tarefa |
 | Agente sem comunicação | 60 min |
 | Sincronização entre servidores | bloqueio na hora; erro depois de 1 h sem ficar em dia |
+| Teste de restauração | reprovação ou arquivo com problema na hora; 35 dias sem nenhum aprovado |
 | Espaço do repositório acaba | em até 7 dias |
 | Disco do repositório / volume do servidor | 90% |
 
@@ -74,11 +77,11 @@ Tela **Operações > Alertas e Falhas**. Código em `modules/alerts` (motor e ro
 ## O que falta converter
 
 Rotas ainda não convertidas respondem `501 NOT_PORTED` e a tela mostra um aviso. Faltam: analytics detalhado,
-relatórios, licença/faturamento, políticas,
-instalação em massa, testes de restauração, ransomware, conformidade, RMM, migração de motores, Hermes, IA e portal do cliente.
+licença/faturamento, políticas,
+instalação em massa, ransomware, conformidade, RMM, migração de motores, Hermes, IA e portal do cliente.
 
 No PostgreSQL a retenção de logs ainda não apaga nada: falta o resumo diário que o Python grava antes de apagar.
-O inventário do GBOC Agent completo traz blocos que ainda não são gravados: `operation`, `immutability`, `replication` e `restore_tests`.
+O inventário do GBOC Agent completo traz blocos que ainda não são gravados: `operation`, `immutability` e `replication`.
 
 ## Testes
 

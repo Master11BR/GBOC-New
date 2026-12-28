@@ -24,6 +24,13 @@ func Register(r chi.Router, s *api.Server) {
 	r.Get("/api/v1/server/replication/overview", h.replication)
 	r.Get("/api/v1/server/storage/overview", h.storageOverview)
 	r.Get("/api/v1/server/storage/history", h.storageHistory)
+	r.Get("/api/v1/restore-tests", h.restoreTests)
+	r.Get("/api/v1/restore-tests/overview", h.restoreOverview)
+	r.Get("/api/v1/restore-tests/schedules", h.restoreSchedules)
+	r.Get("/api/v1/restore-tests/{agent}/{ext}", h.restoreTest)
+	r.Post("/api/v1/restore-tests/*", h.restoreOnAgent)
+	r.Put("/api/v1/restore-tests/*", h.restoreOnAgent)
+	r.Delete("/api/v1/restore-tests/*", h.restoreOnAgent)
 }
 
 func (h handler) load(w http.ResponseWriter, r *http.Request, days int) *data {

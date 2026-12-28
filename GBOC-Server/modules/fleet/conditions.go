@@ -19,6 +19,7 @@ const (
 	RuleRepo     = "repo_usage_pct"
 	RuleVolume   = "volume_usage_pct"
 	RuleSync     = "file_sync_hours"
+	RuleRestore  = "restore_test_days"
 )
 
 // Condition é uma situação que justifica alerta agora.
@@ -152,7 +153,79 @@ func Conditions(ctx context.Context, db *database.DB, limits map[string]float64,
 				Title: d.host(id) + ": sincronização entre servidores \"" + database.Str(v["name"]) + "\" " + what, Message: msg, Unsure: stale[id]})
 		}
 	}
+	if lim, ok := limits[RuleRestore]; ok {
+		more, err := restoreConditions(ctx, db, d, lim, stale)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, more...)
+	}
 	return out, nil
+}
+
+// restoreConditions: teste de restauração reprovado, objeto com problema na verificação completa, ou agente
+// com teste agendado que não aprova nenhum há mais de lim dias.
+func restoreConditions(ctx context.Context, db *database.DB, d *data, lim float64, stale map[string]bool) ([]Condition, error) {
+	out := []Condition{}
+	rows, err := db.Rows(ctx, "SELECT * FROM agent_integrity WHERE failures > 0 ORDER BY agent_id, bucket")
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range rows {
+		id := database.Str(v["agent_id"])
+		if d.agent(id) == nil || !isTrue(v["enabled"]) {
+			continue
+		}
+		out = append(out, Condition{Rule: RuleRestore, Key: id + ":verificacao:" + database.Str(v["bucket"]), Agent: id,
+			Title:   fmt.Sprintf("%s: %s arquivo(s) com problema em %s", d.host(id), many(database.Int(v["failures"])), database.Str(v["bucket"])),
+			Message: "A verificação completa encontrou arquivo que não confere com o que foi enviado. Veja a lista no Mini, em Integridade & Segurança.", Unsure: stale[id]})
+	}
+	rows, err = db.Rows(ctx, "SELECT agent_id, enabled FROM agent_restore_plan ORDER BY agent_id")
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range rows {
+		id := database.Str(v["agent_id"])
+		if d.agent(id) == nil {
+			continue
+		}
+		last, err := database.One(ctx, db, "SELECT status, started_at, error_message FROM agent_restore_tests WHERE agent_id = $1 AND status IN ('passed', 'partial', 'failed') ORDER BY started_at DESC LIMIT 1", id)
+		if err != nil {
+			return nil, err
+		}
+		if last != nil && database.Str(last["status"]) == "failed" {
+			t, _ := database.ParseTime(database.Str(last["started_at"]))
+			out = append(out, Condition{Rule: RuleRestore, Key: id + ":teste", Agent: id, Title: d.host(id) + ": teste de restauração reprovado",
+				Message: "Teste de " + t.Format("02/01/2006 15:04") + ". " + clip(database.Str(last["error_message"]), 600), Unsure: stale[id]})
+			continue
+		}
+		if !isTrue(v["enabled"]) {
+			continue
+		}
+		x, err := database.One(ctx, db, "SELECT MAX(CASE WHEN status = 'passed' THEN started_at END) AS ok, MIN(started_at) AS first FROM agent_restore_tests WHERE agent_id = $1", id)
+		if err != nil {
+			return nil, err
+		}
+		since, msg := x["ok"], "Último teste aprovado em "
+		if since == nil {
+			since, msg = x["first"], "Nenhum teste aprovado. O primeiro registro é de "
+		}
+		t, perr := database.ParseTime(database.Str(since))
+		if since == nil || perr != nil || d.now.Sub(t).Hours() < lim*24 {
+			continue
+		}
+		out = append(out, Condition{Rule: RuleRestore, Key: id + ":teste", Agent: id, Title: fmt.Sprintf("%s: sem teste de restauração aprovado há mais de %.0f dias", d.host(id), lim),
+			Message: msg + t.Format("02/01/2006") + ". Confira o teste agendado no próprio Mini, em Proteção DR.", Unsure: stale[id]})
+	}
+	return out, nil
+}
+
+// many: o agente informa no máximo 10 falhas.
+func many(n int64) string {
+	if n >= 10 {
+		return "10 ou mais"
+	}
+	return strconv.FormatInt(n, 10)
 }
 
 func sizeText(b float64) string {

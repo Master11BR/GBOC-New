@@ -441,15 +441,8 @@ function gbocToggleSidebarCollapse(){
             <!-- Testes de restauração agendados com evidência (modules/agents/restore_tests.js) -->
             <div id="restore-tests"></div>
             <div class="panel">
-                <h3><i class="fas fa-microscope" style="color:var(--warning);margin-right:8px"></i> SureRestore — Verificação Automatizada de Boot em Sandbox</h3>
-                <p style="color:var(--text-muted);font-size:0.9em">Testa a inicialização real do backup em uma Máquina Virtual Sandbox isolada (Hyper-V / QEMU) e valida integridade de serviços e arquivos.</p>
-                <div style="display:flex;gap:12px;margin:16px 0">
-                    <button class="btn btn-success" onclick="runSureRestoreTest()"><i class="fas fa-play"></i> Iniciar Verificação Sandbox</button>
-                </div>
-                <div id="surerestore-result-box" style="display:none;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:16px">
-                    <h4 style="color:var(--success);margin-top:0"><i class="fas fa-check-circle"></i> SureRestore Verification PASSED</h4>
-                    <div id="surerestore-details" style="font-family:monospace;font-size:0.9em"></div>
-                </div>
+                <h3><i class="fas fa-microscope" style="color:var(--warning);margin-right:8px"></i> SureRestore: boot do backup em máquina virtual isolada</h3>
+                <p style="color:var(--text-muted);font-size:0.9em">Este teste roda no próprio GBOC Agent, em Disaster Recovery, Laboratório Isolado. O Server não inicia o teste nem recebe o resultado. O Mini não faz este teste: ele guarda arquivos, não imagens de máquina.</p>
             </div>
         </div>
 
@@ -4584,35 +4577,6 @@ function gbocToggleSidebarCollapse(){
             }
         }
 
-        async function runSureRestoreTest() {
-            const box = document.getElementById('surerestore-result-box');
-            const details = document.getElementById('surerestore-details');
-            box.style.display = 'block';
-            details.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Montando snapshot em Sandbox Hyper-V e iniciando SO...';
-            try {
-                const r = await fetch(window.GBOC_API_BASE + '/api/v1/surerestore/verify', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({})
-                });
-                const d = await r.json().catch(() => ({}));
-                const esc = (v) => String(v ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-                if (!r.ok) {
-                    details.innerHTML = `<span style="color:var(--warning)"><strong>${esc(d.overall_state || 'Inconclusivo')}:</strong> ${esc(d.error?.message || d.detail || ('HTTP ' + r.status))}</span>`;
-                    return;
-                }
-                const stages = Object.entries(d.stages || {}).map(([k, v]) => `<p><strong>${esc(k)}:</strong> ${esc(v.status)} — ${esc(v.detail)}</p>`).join('');
-                details.innerHTML = `
-                    <p><strong>ID da Verificação:</strong> ${esc(d.verification_id || '—')}</p>
-                    <p><strong>Duração:</strong> ${d.execution_time_seconds != null ? esc(d.execution_time_seconds) + 's' : '—'}</p>
-                    ${stages}
-                    <p><strong>Resultado:</strong> ${esc(d.summary || d.overall_state || '—')}</p>
-                `;
-            } catch(e) {
-                details.innerHTML = `<span style="color:var(--danger)">Erro no SureRestore: ${e.message}</span>`;
-            }
-        }
-
         async function loadServerWorkloads() {
             const tbody = document.getElementById('table-server-workloads');
             if (!tbody) return;
@@ -4789,7 +4753,7 @@ function gbocToggleSidebarCollapse(){
     <script src="/modules/agents/remote_mgmt.js"></script>
     <script src="/modules/agents/fleet_ops.js"></script>
     <script src="/modules/agents/fleet_overview.js?v=15.1.0"></script>
-    <script src="/modules/agents/restore_tests.js"></script>
+    <script src="/modules/agents/restore_tests.js?v=15.6.0"></script>
     <script src="/modules/alerts/proactive_alerts.js?v=15.4.0"></script>
     <script src="/modules/agents/policies.js"></script>
     <script src="/modules/multitenant/commercial.js"></script>

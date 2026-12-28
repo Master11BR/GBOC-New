@@ -327,9 +327,16 @@ func (h handler) details(w http.ResponseWriter, r *http.Request) {
 				UNION ALL SELECT status, total_bytes, CAST(duration_seconds AS DOUBLE PRECISION), start_time FROM backup_reports WHERE agent_id = $1 AND start_time >= $2) x`,
 		id, database.Ago(30*24*time.Hour))
 	metrics := q("SELECT cpu_usage, ram_usage, disk_usage, timestamp FROM agent_metrics WHERE agent_id = $1 AND timestamp >= $2 ORDER BY timestamp", id, database.Ago(24*time.Hour))
+	blockRows := q("SELECT block, payload_json FROM agent_inventory_blocks WHERE agent_id = $1", id)
 	if fail != nil {
 		api.Internal(w, r, fail)
 		return
+	}
+	invBlocks := map[string]any{}
+	for _, b := range blockRows {
+		if k := database.Str(b["block"]); k != "" {
+			invBlocks[k] = parseJSON(b["payload_json"], map[string]any{})
+		}
 	}
 	a := agents[0]
 	h.decorate(a, store.Cutoff(ctx, h.DB))
@@ -366,7 +373,8 @@ func (h handler) details(w http.ResponseWriter, r *http.Request) {
 	api.JSON(w, http.StatusOK, map[string]any{"agent": a, "tasks": tasks, "repositories": repos, "recent_backups": backups, "recent_executions": execs,
 		"performance_30d": map[string]any{"total_backups": p["total"], "success_count": p["ok"], "failure_count": p["failed"], "success_rate": rate,
 			"total_bytes": p["bytes"], "avg_duration": p["avg"], "last_backup_time": p["last"]},
-		"metrics_history": map[string]any{"labels": labels, "cpu": cpu, "ram": ram, "disk": disk}, "realtime": live})
+		"metrics_history": map[string]any{"labels": labels, "cpu": cpu, "ram": ram, "disk": disk}, "realtime": live,
+		"inventory_blocks": invBlocks})
 }
 
 // ── WebSocket ──

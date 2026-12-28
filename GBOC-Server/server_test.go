@@ -53,7 +53,8 @@ func each(t *testing.T, fn func(*env)) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { db.Close() })
-			for _, tb := range []string{"agents", "server_auth_users", "server_secrets", "server_settings", "server_auth_audit", "system_events"} {
+			for _, tb := range []string{"agents", "server_auth_users", "server_secrets", "server_settings", "server_auth_audit", "system_events",
+				"agent_repo_size_history", "agent_restore_tests", "agent_restore_plan", "agent_integrity", "agent_restore_history"} {
 				if _, err := db.Exec(ctx, "DELETE FROM "+tb); err != nil {
 					t.Fatal(err)
 				}

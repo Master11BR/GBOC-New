@@ -3,6 +3,18 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Relatórios executivos, retenção diária de logs e blocos de inventário (`15.7.0`, 28/12/2026)
+- Módulo **Relatórios** (`modules/reports/reports_handler.go`) convertido para Go: `/api/v1/reports/catalog`, `/consolidated`, `/v2/{report_ref}`, `/generate`, `/export/{report_id}`, `/flagships` e `/flagships/{flagship_id}` com exportação `json`, `csv`, `html`, `embed`, `download` e `pdf` (impressão), respeitando o escopo multi-tenant.
+- Agregação diária de logs (`agent_log_daily`) antes da limpeza de `agent_logs` em PostgreSQL e SQLite, com retenção configurável (`log_aggregate_retention_days`, padrão 730 dias).
+- Persistência dos blocos de inventário completo (`operation`, `immutability`, `replication`) em `agent_inventory_blocks` e exposição em `GET /api/v1/agents/{id}`.
+
+### Testes de restauração (`15.6.0`, 28/12/2026)
+- Tela **Restaurar e Validar** convertida: testes de restauração de cada agente com a evidência (arquivos conferidos e SHA-256), agendamento informado por ele, andamento da verificação completa dos buckets e restaurações realizadas. Dados do Mini `2.0.33`.
+- Alerta novo: teste reprovado ou arquivo com problema na verificação completa (na hora), e agente com teste agendado sem nenhum aprovado há 35 dias.
+- O teste continua agendado e executado no próprio agente, que não depende do Server.
+- O quadro SureRestore dizia "PASSED" no título de qualquer resultado e tinha um botão que nunca funcionou no Server. Agora explica onde o teste é feito.
+- Corrigido: login de usuário de empresa desativada mostrava o aviso certo, mas gerava falha interna no log.
+
 ### Organizações (`15.5.0`, 27/12/2026)
 - Tela **Multi-Tenant MSP** convertida: criar, editar, desativar e excluir organizações, com quantidade de agentes e usuários de cada uma. Só o administrador global altera; o usuário de uma empresa vê apenas a dela.
 - Novo botão **Agentes**: escolhe quais agentes são de cada empresa, respeitando o limite. O histórico acompanha o agente, e a escolha vale mais que a empresa informada por ele.

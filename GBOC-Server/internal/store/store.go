@@ -329,6 +329,7 @@ func inventory(ctx context.Context, q db, id string, inv Obj) (map[string]int, e
 	}{
 		{"tasks", tasks}, {"repositories", repositories}, {"task_executions", executions}, {"restores", restores},
 		{"verifications", verifications}, {"job_failures", jobFailures}, {"volumes", volumes}, {"file_sync", fileSync},
+		{"restore_tests", restoreTests}, {"restore_plan", restorePlan}, {"integrity", integrity},
 	}
 	for _, s := range steps {
 		if _, ok := inv[s.key].([]any); !ok {
@@ -345,11 +346,39 @@ func inventory(ctx context.Context, q db, id string, inv Obj) (map[string]int, e
 		counts["skipped"] = skipped
 		log.Printf("[SYNC] %s: %d registro(s) sem identificador válido não foram gravados", id, skipped)
 	}
+	if nb, berr := inventoryBlocks(ctx, q, id, inv); berr != nil {
+		return nil, fmt.Errorf("inventory_blocks: %w", berr)
+	} else if nb > 0 {
+		counts["inventory_blocks"] = nb
+	}
 	_, err := q.Exec(ctx, `INSERT INTO agent_inventory_status (agent_id, last_inventory_at, collected_at, tasks, repositories, executions)
 		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (agent_id) DO UPDATE SET last_inventory_at = EXCLUDED.last_inventory_at,
 		collected_at = EXCLUDED.collected_at, tasks = EXCLUDED.tasks, repositories = EXCLUDED.repositories, executions = EXCLUDED.executions`,
 		id, database.Now(), ts(inv["collected_at"]), counts["tasks"], counts["repositories"], counts["task_executions"])
 	return counts, err
+}
+
+func inventoryBlocks(ctx context.Context, q db, id string, inv Obj) (int, error) {
+	now := database.Now()
+	saved := 0
+	for _, block := range []string{"operation", "immutability", "replication"} {
+		val, ok := inv[block]
+		if !ok || val == nil {
+			continue
+		}
+		raw, err := json.Marshal(val)
+		if err != nil {
+			return saved, err
+		}
+		if _, err := q.Exec(ctx, `INSERT INTO agent_inventory_blocks (agent_id, block, payload_json, updated_at)
+			VALUES ($1, $2, $3, $4)
+			ON CONFLICT (agent_id, block) DO UPDATE SET payload_json = EXCLUDED.payload_json, updated_at = EXCLUDED.updated_at`,
+			id, block, string(raw), now); err != nil {
+			return saved, err
+		}
+		saved++
+	}
+	return saved, nil
 }
 
 // markRemoved marca o que saiu da lista do agente. Lista vazia não marca nada: pode ser falha de leitura no agente.
@@ -593,6 +622,77 @@ func fileSync(ctx context.Context, q db, id string, list []Obj) (n, bad int, err
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) ON CONFLICT (agent_id, bucket, group_key) DO NOTHING`,
 			id, key, bucket, or(txt(v["name"]), database.Str(key)), txt(v["folder"]), flag(v["enabled"]), flag(v["running"]), id32(v["interval_minutes"]), cut(v["status"], 20), txt(v["message"]),
 			id32(v["failures"]), num(v["files"]), ts(v["last_run_at"]), ts(v["last_ok_at"]), database.Now()); err != nil {
+			return
+		}
+		n++
+	}
+	return
+}
+
+// restoreTests grava os testes de restauração com a evidência. O Server guarda o que o agente já não envia mais.
+func restoreTests(ctx context.Context, q db, id string, list []Obj) (n, bad int, err error) {
+	for _, v := range list {
+		ext, when := id32(v["id"]), ts(v["started_at"])
+		if ext == nil {
+			ext = id32(v["ext_id"])
+		}
+		if when == nil {
+			when = ts(v["completed_at"])
+		}
+		if ext == nil || when == nil {
+			bad++
+			continue
+		}
+		details, _ := v["details"].([]any)
+		raw, e := json.Marshal(details)
+		if e != nil || details == nil {
+			raw = []byte("[]")
+		}
+		if _, err = q.Exec(ctx, `INSERT INTO agent_restore_tests (agent_id, ext_id, repository_id, repository_name, engine, task_name, snapshot_id, snapshot_time, status,
+				files_tested, files_ok, files_hash_verified, bytes_restored, duration_seconds, error_message, evidence_hash, details, triggered_by, started_at, completed_at, synced_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) ON CONFLICT (agent_id, ext_id) DO UPDATE SET
+				repository_name = EXCLUDED.repository_name, status = EXCLUDED.status, snapshot_id = EXCLUDED.snapshot_id, snapshot_time = EXCLUDED.snapshot_time,
+				files_tested = EXCLUDED.files_tested, files_ok = EXCLUDED.files_ok, files_hash_verified = EXCLUDED.files_hash_verified, bytes_restored = EXCLUDED.bytes_restored,
+				duration_seconds = EXCLUDED.duration_seconds, error_message = EXCLUDED.error_message, evidence_hash = EXCLUDED.evidence_hash, details = EXCLUDED.details,
+				started_at = EXCLUDED.started_at, completed_at = EXCLUDED.completed_at, synced_at = EXCLUDED.synced_at`,
+			id, ext, txt(v["repository_id"]), txt(v["repository_name"]), txt(v["engine"]), txt(v["task_name"]), txt(v["snapshot_id"]), txt(v["snapshot_time"]), cut(v["status"], 20),
+			id32(v["files_tested"]), id32(v["files_ok"]), id32(v["files_hash_verified"]), num(v["bytes_restored"]), flt(v["duration_seconds"]), cut(v["error_message"], 2000),
+			txt(v["evidence_hash"]), string(raw), txt(v["triggered_by"]), when, ts(v["completed_at"]), database.Now()); err != nil {
+			return
+		}
+		n++
+	}
+	return
+}
+
+// restorePlan é o agendamento do teste no próprio agente (o Server só mostra).
+func restorePlan(ctx context.Context, q db, id string, list []Obj) (n, bad int, err error) {
+	if len(list) == 0 {
+		return
+	}
+	v := list[0]
+	_, err = q.Exec(ctx, `INSERT INTO agent_restore_plan (agent_id, enabled, cron, sample_size, max_file_mb, post_job, synced_at) VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (agent_id) DO UPDATE SET enabled = EXCLUDED.enabled, cron = EXCLUDED.cron, sample_size = EXCLUDED.sample_size, max_file_mb = EXCLUDED.max_file_mb,
+			post_job = EXCLUDED.post_job, synced_at = EXCLUDED.synced_at`,
+		id, flag(v["enabled"]), cut(v["cron"], 100), id32(v["sample_size"]), id32(v["max_file_mb"]), flag(v["post_job"]), database.Now())
+	return 1, 0, err
+}
+
+// integrity grava o andamento da verificação completa por bucket. A lista do agente é completa.
+func integrity(ctx context.Context, q db, id string, list []Obj) (n, bad int, err error) {
+	if _, err = q.Exec(ctx, "DELETE FROM agent_integrity WHERE agent_id = $1", id); err != nil {
+		return
+	}
+	for _, v := range list {
+		b := txt(v["bucket"])
+		if b == nil || b == "" {
+			bad++
+			continue
+		}
+		if _, err = q.Exec(ctx, `INSERT INTO agent_integrity (agent_id, bucket, enabled, progress_pct, verified_objects, verified_bytes, failures, last_error, last_run_at, last_cycle_at, synced_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (agent_id, bucket) DO NOTHING`,
+			id, b, flag(v["enabled"]), flt(v["progress_pct"]), num(v["verified_objects"]), num(v["verified_bytes"]), id32(v["failures"]), txt(v["last_error"]),
+			ts(v["last_run_at"]), ts(v["last_cycle_at"]), database.Now()); err != nil {
 			return
 		}
 		n++

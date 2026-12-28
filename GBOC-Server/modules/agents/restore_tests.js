@@ -9,7 +9,7 @@
     const toast = (m, t) => (typeof showToast === 'function' ? showToast(m, t) : alert(m));
     const dt = (v) => v ? new Date(String(v).replace(' ', 'T')).toLocaleString('pt-BR') : '—';
     const WD = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
-    const LABEL = { passed: ['Aprovado', 'badge-success'], partial: ['Parcial', 'badge-warning'], failed: ['Reprovado', 'badge-error'], running: ['Em execução', 'badge-info'], error: ['Não executado', 'badge-error'] };
+    const LABEL = { passed: ['Aprovado', 'badge-success'], partial: ['Parcial', 'badge-warning'], failed: ['Reprovado', 'badge-error'], running: ['Em execução', 'badge-info'], error: ['Não executado', 'badge-error'], skipped: ['Nada conferido', 'badge-warning'] };
     const S = { agents: [], days: 30, agent: '', timer: null };
 
     function bytes(b) {
@@ -34,7 +34,7 @@
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
                 <div>
                     <h3 style="margin:0;font-size:1.05em"><i class="fas fa-vial-circle-check" style="color:var(--success);margin-right:6px"></i> Testes de restauração</h3>
-                    <div style="font-size:.78em;color:var(--text-muted);margin-top:2px">O agente restaura de verdade uma amostra do snapshot mais recente, confere tamanho e SHA-256 de cada arquivo e guarda a evidência (usada nos relatórios REP-09 e REP-10).</div>
+                    <div id="rt-about" style="font-size:.78em;color:var(--text-muted);margin-top:2px">O agente restaura de verdade uma amostra do snapshot mais recente, confere tamanho e SHA-256 de cada arquivo e guarda a evidência (usada nos relatórios REP-09 e REP-10).</div>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
                     <select id="rt-agent" class="form-control" style="width:auto;min-width:220px"><option value="">Todos os agentes</option></select>
@@ -50,8 +50,9 @@
             <h4 style="margin:14px 0 6px;font-size:.92em"><i class="fas fa-list"></i> Resultados</h4>
             <div id="rt-running" style="font-size:.85em;color:var(--text-muted)"></div>
             <div id="rt-results"></div>
-        </div>`;
-        root.querySelector('#rt-agent').onchange = (e) => { S.agent = e.target.value; loadResults(); };
+        </div>
+        <div id="rt-extra"></div>`;
+        root.querySelector('#rt-agent').onchange = (e) => { S.agent = e.target.value; loadResults(); loadSchedules(); };
         root.querySelector('#rt-days').onchange = (e) => { S.days = +e.target.value; loadResults(); };
         root.querySelector('#rt-run').onclick = runNow;
         root.querySelector('#rt-new').onclick = () => form();
@@ -73,6 +74,7 @@
         try {
             const d = await api('/schedules');
             const list = d.schedules || [];
+            if (d.managed_by === 'agent') { agentSchedules(box, list); return; }
             if (!list.length) { box.innerHTML = '<p style="color:var(--text-muted);margin:2px 0">Nenhum teste agendado. Recomendado: semanal ou mensal para cada servidor.</p>'; return; }
             box.innerHTML = `<div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Nome</th><th>Agente</th><th>Repositório</th><th>Quando</th><th>Amostra</th><th>Último</th><th>Próximo</th><th></th></tr></thead><tbody>
                 ${list.map(s => `<tr><td><strong>${esc(s.name)}</strong>${s.enabled ? '' : ' <span class="badge badge-warning">pausado</span>'}</td>
@@ -99,6 +101,58 @@
         } catch (e) { box.innerHTML = `<p style="color:var(--danger)">${esc(e.message)}</p>`; }
     }
 
+    /* Server em Go: cada agente agenda e executa o próprio teste; aqui só aparece o que ele informou. */
+    function agentSchedules(box, list) {
+        document.getElementById('rt-run').style.display = document.getElementById('rt-new').style.display = 'none';
+        document.getElementById('rt-about').textContent = 'O agente baixa da nuvem uma amostra dos arquivos, sem gravar no disco, e confere tamanho e SHA-256 de cada um.';
+        const note = '<p style="color:var(--text-muted);margin:4px 0;font-size:.9em">O teste é agendado e executado no próprio agente. No Mini: menu Proteção DR.</p>';
+        if (!list.length) { box.innerHTML = '<p style="color:var(--text-muted);margin:2px 0">Nenhum agente informou o agendamento (o Mini envia a partir da versão 2.0.33).</p>' + note; return; }
+        box.innerHTML = `<div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Agente</th><th>Agendado</th><th>Amostra</th><th>Depois de cada cópia</th><th>Último agendado</th></tr></thead><tbody>
+            ${list.map(s => `<tr><td><strong>${esc(s.hostname || s.agent_id)}</strong></td><td>${s.enabled ? esc(when(s.cron)) : '<span class="badge badge-warning">Desligado</span>'}</td>
+                <td>${esc(s.sample_size ?? '—')} arq. por bucket, até ${esc(s.max_file_mb ?? '—')} MB</td><td>${s.post_job ? 'Sim, 1 arquivo enviado' : 'Não'}</td>
+                <td>${s.last_run_at ? dt(s.last_run_at) + ' ' + pill(s.last_status) : 'nenhum informado'}</td></tr>`).join('')}</tbody></table></div>${note}`;
+        loadExtra();
+    }
+
+    function when(cron) {
+        const p = String(cron || '').trim().split(/\s+/), n = (x) => /^\d+$/.test(x), two = (x) => x.padStart(2, '0');
+        if (p.length !== 5 || !n(p[0]) || !n(p[1])) return cron || 'sem horário';
+        const at = ` às ${two(p[1])}:${two(p[0])}`, days = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
+        if (p[2] === '*' && p[3] === '*' && p[4] === '*') return 'Todo dia' + at;
+        if (p[2] === '*' && p[3] === '*' && n(p[4]) && p[4] < 8) return (/[06]|7/.test(p[4]) ? 'Todo ' : 'Toda ') + days[+p[4]] + at;
+        if (n(p[2]) && p[3] === '*' && p[4] === '*') return `Todo dia ${p[2]} do mês` + at;
+        return cron;
+    }
+
+    async function loadExtra() {
+        const box = document.getElementById('rt-extra');
+        let d;
+        try { d = await api('/overview' + (S.agent ? '?agent_id=' + encodeURIComponent(S.agent) : '')); }
+        catch (e) { box.innerHTML = `<div class="panel"><p style="color:var(--danger)">Não foi possível carregar a verificação dos buckets: ${esc(e.message)}</p></div>`; return; }
+        const num = (v) => v == null ? '—' : Number(v).toLocaleString('pt-BR');
+        const state = (i) => !i.enabled ? '<span class="badge badge-warning">Desligada</span>'
+            : i.failures > 0 ? `<span class="badge badge-error">${i.failures >= 10 ? '10 ou mais' : i.failures} com problema</span>`
+                : i.last_error ? '<span class="badge badge-warning">Parou com erro</span>'
+                    : i.last_run_at ? '<span class="badge badge-success">Sem problema</span>' : '<span class="badge badge-info">Ainda não rodou</span>';
+        box.innerHTML = `<div class="panel" style="padding:14px;margin-bottom:18px">
+            <h3 style="margin:0;font-size:1.05em"><i class="fas fa-magnifying-glass-chart" style="color:var(--primary);margin-right:6px"></i> Verificação completa dos buckets</h3>
+            <div style="font-size:.78em;color:var(--text-muted);margin:2px 0 8px">O agente baixa e confere todos os objetos do bucket aos poucos, um trecho por dia.</div>
+            ${d.integrity.length ? `<div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Agente</th><th>Bucket</th><th>Situação</th><th>Ciclo atual</th><th>Conferidos no ciclo</th><th>Última rodada</th><th>Último ciclo completo</th></tr></thead><tbody>
+                ${d.integrity.map(i => `<tr><td>${esc(i.hostname)}</td><td><strong>${esc(i.bucket)}</strong></td><td>${state(i)}${i.last_error ? `<div style="font-size:.76em;color:var(--warning);max-width:320px;overflow-wrap:anywhere">${esc(String(i.last_error).slice(0, 200))}</div>` : ''}</td>
+                    <td>${i.progress_pct == null ? '—' : esc(num(i.progress_pct)) + '%'}</td><td>${num(i.verified_objects)} (${bytes(i.verified_bytes)})</td><td>${dt(i.last_run_at)}</td><td>${i.last_cycle_at ? dt(i.last_cycle_at) : 'nenhum'}</td></tr>`).join('')}</tbody></table></div>`
+                : '<p style="color:var(--text-muted)">Nenhum agente informou esta verificação.</p>'}</div>
+        <div class="panel" style="padding:14px;margin-bottom:18px">
+            <h3 style="margin:0 0 8px;font-size:1.05em"><i class="fas fa-undo" style="color:var(--primary);margin-right:6px"></i> Restaurações realizadas</h3>
+            ${d.restores.length ? `<div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Data</th><th>Agente</th><th>Origem</th><th>Resultado</th><th>Arquivos</th><th>Volume</th><th>Duração</th></tr></thead><tbody>
+                ${d.restores.map(r => { const [t, c] = { completed: ['Concluída', 'badge-success'], partial: ['Parcial', 'badge-warning'], failed: ['Falhou', 'badge-error'], cancelled: ['Interrompida', 'badge-warning'], running: ['Em execução', 'badge-info'] }[r.status] || [r.status || '—', 'badge-info'];
+                    return `<tr><td style="white-space:nowrap">${dt(r.created_at)}</td><td>${esc(r.hostname)}</td><td>${esc(r.repository_name || '—')}</td><td><span class="badge ${c}">${esc(t)}</span>${r.error_message ? `<div style="font-size:.76em;color:var(--danger);max-width:320px;overflow-wrap:anywhere">${esc(String(r.error_message).slice(0, 200))}</div>` : ''}</td>
+                    <td>${num(r.files_restored)}${r.total_files ? ' de ' + num(r.total_files) : ''}</td><td>${bytes(r.bytes_restored)}</td><td>${dur(r.duration_seconds)}</td></tr>`; }).join('')}</tbody></table></div>`
+                : '<p style="color:var(--text-muted)">Nenhuma restauração informada pelos agentes.</p>'}</div>`;
+    }
+
+    const origin = (v) => { v = String(v || ''); return v === 'mini:scheduled' ? 'Agendado no agente' : v === 'mini:post_job' ? 'Depois da cópia' : v.startsWith('mini:') ? 'Manual no agente'
+        : v.startsWith('server:schedule') ? 'Agendado' : v.startsWith('server:batch') ? 'Lote' : 'Manual'; };
+
     async function loadResults() {
         const box = document.getElementById('rt-results');
         try {
@@ -123,13 +177,13 @@
                 ['Repositórios testados', repos.length, `${repos.filter(t => t.status === 'passed').length} com último teste aprovado`, 'green', 'fa-database'],
                 ['Duração média', durs.length ? dur(durs.reduce((a, b) => a + b, 0) / durs.length) : '—', 'restaurar + conferir', 'orange', 'fa-stopwatch'],
             ].map(([l, v, s, c, i]) => `<div class="kpi-card"><div class="kpi-header"><span>${l}</span><div class="kpi-icon ${c}"><i class="fas ${i}"></i></div></div><div class="kpi-value">${esc(v)}</div><div class="kpi-sub">${esc(s)}</div></div>`).join('');
-            if (!tests.length) { box.innerHTML = '<p style="color:var(--text-muted)">Nenhum teste no período. Use "Testar agora" ou agende testes periódicos.</p>'; return; }
+            if (!tests.length) { box.innerHTML = '<p style="color:var(--text-muted)">Nenhum teste no período.</p>'; return; }
             box.innerHTML = `<div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Data</th><th>Agente</th><th>Repositório</th><th>Snapshot</th><th>Resultado</th><th>Conferidos</th><th>Por hash</th><th>Volume</th><th>Duração</th><th>Origem</th><th></th></tr></thead><tbody>
                 ${tests.map(t => `<tr><td style="white-space:nowrap">${dt(t.started_at)}</td><td>${esc(t.hostname || t.agent_id)}</td><td>${esc(t.repository_name || t.repository_id)}<div style="font-size:.75em;color:var(--text-muted)">${esc(t.engine || '')}</div></td>
                     <td style="font-size:.85em">${esc(t.snapshot_id || '—')}${t.snapshot_time ? `<div style="color:var(--text-muted)">${dt(t.snapshot_time)}</div>` : ''}</td>
                     <td>${pill(t.status)}${t.error_message ? `<div style="font-size:.76em;color:var(--danger);max-width:260px">${esc(String(t.error_message).slice(0, 160))}</div>` : ''}</td>
                     <td>${t.files_tested != null ? `${esc(t.files_ok)}/${esc(t.files_tested)}` : '—'}</td><td>${esc(t.files_hash_verified ?? '—')}</td><td>${bytes(t.bytes_restored)}</td><td>${dur(t.duration_seconds)}</td>
-                    <td style="font-size:.8em">${String(t.triggered_by || '').startsWith('server:schedule') ? 'Agendado' : String(t.triggered_by || '').startsWith('server:batch') ? 'Lote' : 'Manual'}</td>
+                    <td style="font-size:.8em">${origin(t.triggered_by)}</td>
                     <td><button class="btn btn-sm" data-ev="${esc(t.agent_id)}|${esc(t.ext_id)}" title="Evidência"><i class="fas fa-file-shield"></i></button></td></tr>`).join('')}</tbody></table></div>`;
             box.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => { const [a, id] = b.dataset.ev.split('|'); evidence(a, id); });
         } catch (e) { box.innerHTML = `<p style="color:var(--danger)">${esc(e.message)}</p>`; }
@@ -148,7 +202,7 @@
                     <td><span style="color:${x.ok ? 'var(--success)' : 'var(--danger)'}"><i class="fas fa-${x.ok ? 'check' : 'xmark'}"></i></span> ${esc(x.note || x.check)}</td>
                     <td style="font-family:monospace;font-size:.78em;overflow-wrap:anywhere;max-width:260px">${esc(x.sha256 || '—')}</td></tr>`).join('') || '<tr><td colspan="4">Sem arquivos (o teste falhou antes da restauração).</td></tr>'}
                 </tbody></table>
-                <p style="font-size:.78em;color:var(--text-muted)">Hash da evidência: <code>${esc(t.evidence_hash || '—')}</code></p></div>`;
+                ${t.evidence_hash ? `<p style="font-size:.78em;color:var(--text-muted)">Hash da evidência: <code>${esc(t.evidence_hash)}</code></p>` : ''}</div>`;
             if (typeof window.gbocAlert === 'function') gbocAlert({ title: 'Evidência do teste de restauração', message: html, allowHtml: true, size: 'xl', type: 'info', badge: 'GBOC Evidência' });
             else {
                 const w = window.open('', '_blank');
