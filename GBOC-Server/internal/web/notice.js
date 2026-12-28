@@ -2,7 +2,7 @@
 /* GBOC Server em Go: aviso nas telas que chamam funções ainda não convertidas. */
 (function () {
     const real = window.fetch;
-    const ownMessage = ['tab-overview', 'tab-remote', 'tab-logs']; // já mostram a falha no próprio quadro
+    const ownMessage = ['tab-overview', 'tab-remote', 'tab-logs', 'tab-multitenant']; // já mostram a falha no próprio quadro
     window.fetch = async function () {
         const tab = document.querySelector('.tab-section.active');
         const res = await real.apply(this, arguments);

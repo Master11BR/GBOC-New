@@ -605,7 +605,7 @@ function gbocToggleSidebarCollapse(){
                     <h1 style="font-size:1.4em;margin:0;display:flex;align-items:center;gap:10px">
                         <i class="fas fa-building" style="color:var(--primary)"></i> Gestão Multi-Tenant & Organizações MSP
                     </h1>
-                    <div style="font-size:.85em;color:var(--text-muted);margin-top:2px">Configuração de empresas atendidas, limites de licenciamento e cotas de agentes ativos</div>
+                    <div style="font-size:.85em;color:var(--text-muted);margin-top:2px">Empresas atendidas, limite de agentes e quais agentes são de cada uma. Um usuário vinculado a uma empresa só vê os dados dela.</div>
                 </div>
                 <div style="display:flex;gap:8px">
                     <button class="btn btn-secondary" onclick="loadMultiTenantData()"><i class="fas fa-sync-alt"></i> Atualizar</button>
@@ -625,7 +625,7 @@ function gbocToggleSidebarCollapse(){
                 </div>
                 <div class="mt-stat-card">
                     <div class="val" id="mt-kpi-agents" style="color:var(--warning)">0</div>
-                    <div class="lbl">Capacidade Total Agentes</div>
+                    <div class="lbl">Agentes em Organizações</div>
                 </div>
             </div>
 
@@ -641,13 +641,14 @@ function gbocToggleSidebarCollapse(){
                                 <th>ID da Org</th>
                                 <th>Nome da Organização</th>
                                 <th>Plano de Serviço</th>
-                                <th>Limite de Agentes</th>
+                                <th>Agentes</th>
+                                <th>Usuários</th>
                                 <th>Status</th>
                                 <th style="text-align:right">Ações</th>
                             </tr>
                         </thead>
                         <tbody id="multitenant-org-table">
-                            <tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-muted)">Carregando organizações...</td></tr>
+                            <tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-muted)">Carregando organizações...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -686,14 +687,26 @@ function gbocToggleSidebarCollapse(){
                     <div class="mt-form-group">
                         <label for="mt-org-status">Status da Conta</label>
                         <select id="mt-org-status">
-                            <option value="active">Ativo / Operacional</option>
-                            <option value="inactive">Inativo / Bloqueado</option>
+                            <option value="active">Ativa</option>
+                            <option value="inactive">Desativada (usuários não entram no painel)</option>
                         </select>
                     </div>
                     
                     <div class="modal-actions" style="margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); display: flex; gap: 10px; justify-content: flex-end;">
                         <button class="btn btn-secondary" onclick="closeOrgModal()">Cancelar</button>
                         <button class="btn btn-primary" onclick="saveOrganization()">Salvar Organização</button>
+                    </div>
+                </div>
+            </div>
+            <!-- MODAL AGENTES DA ORGANIZAÇÃO -->
+            <div class="mt-modal-overlay" id="mt-agents-modal">
+                <div class="mt-modal-box">
+                    <h3><i class="fas fa-server" style="color:var(--primary)"></i> <span id="mt-agents-title"></span></h3>
+                    <div id="mt-agents-list" style="max-height:50vh;overflow-y:auto"></div>
+                    <div style="margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                        <span id="mt-agents-count" style="flex:1;font-size:.85em"></span>
+                        <button class="btn btn-secondary" onclick="closeOrgAgents()">Cancelar</button>
+                        <button class="btn btn-primary" id="mt-agents-save">Salvar</button>
                     </div>
                 </div>
             </div>
@@ -4780,8 +4793,8 @@ function gbocToggleSidebarCollapse(){
     <script src="/modules/alerts/proactive_alerts.js?v=15.4.0"></script>
     <script src="/modules/agents/policies.js"></script>
     <script src="/modules/multitenant/commercial.js"></script>
-    <script src="/modules/multitenant/multitenant.js"></script>
-    <script src="/modules/users/users.js?v=15.3.1"></script>
+    <script src="/modules/multitenant/multitenant.js?v=15.5.0"></script>
+    <script src="/modules/users/users.js?v=15.5.0"></script>
     <script src="/modules/engine_migration/engine_migration.js"></script>
     <script src="/modules/hermes/hermes.js"></script>
 </body>

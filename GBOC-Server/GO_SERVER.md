@@ -1,6 +1,6 @@
 # GBOC Server em Go
 
-Versão atual: `15.4.0`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
+Versão atual: `15.5.0`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
 Os dois usam a porta 8000: rode um de cada vez.
 
 ## Executar
@@ -38,7 +38,7 @@ Para atender outras máquinas, defina `host` e configure HTTPS.
 - Toda rota `/api/` exige login. Rotas e WebSocket de agente exigem a chave de pareamento (Configurações > Pareamento de Agentes).
 - Cada chamada exige uma permissão: `DASHBOARD_READ` (painéis), `LOGS_READ`, `AUDIT_READ`, `AGENTS_WRITE` (qualquer alteração em agentes). Regra única em `internal/auth/roles.go` (`need`).
 - Níveis fixos: admin, operator, specialist, auditor, readonly, client. Outros são criados na tela (tabela `server_auth_roles`) e não podem ter acesso total.
-- Usuários, níveis e chave de pareamento: só administrador sem empresa vinculada. Usuário ligado a uma empresa só vê os agentes dela.
+- Usuários, níveis e chave de pareamento: só administrador sem empresa vinculada. Organizações: idem. Usuário ligado a uma empresa só vê os agentes dela.
 - Configurações do Server, regras e canais de aviso: só administrador sem empresa vinculada. Reconhecer e encerrar alertas: `AGENTS_WRITE`.
 - Senha de e-mail, token do Telegram e webhooks são cifrados no banco com a chave `data/secret.key` e nunca voltam pela API. **Inclua `secret.key` no backup do Server**: sem ela é preciso digitar os segredos de novo.
 - O Server só fala com o agente pelo WebSocket que o agente abriu. A alternativa por HTTP direto, do Python, não existe aqui.
@@ -49,7 +49,8 @@ Para atender outras máquinas, defina `host` e configure HTTPS.
 Login, primeiro acesso, troca de senha; usuários, níveis de acesso e auditoria; painel inicial com Painel de Decisão, visão da frota (todos os agentes, tarefas e repositórios), agentes, detalhes, gerenciamento remoto; histórico de backups e jobs com falha;
 logs; pareamento; recebimento de heartbeat, sincronização completa, inventário, logs e estatísticas; retenção diária;
 alertas com aviso por e-mail, Telegram, Teams e webhook; configurações de sincronização, relatórios, retenção e notificações, com exportar, importar e Reset;
-armazenamento dos repositórios; sincronização entre servidores (tela Replicação, dados do bloco `file_sync` do Mini `2.0.30`).
+armazenamento dos repositórios; sincronização entre servidores (tela Replicação, dados do bloco `file_sync` do Mini `2.0.30`);
+organizações (tela Multi-Tenant MSP): cadastro, limite de agentes e agentes de cada empresa.
 
 ## Alertas e avisos
 
@@ -73,7 +74,7 @@ Tela **Operações > Alertas e Falhas**. Código em `modules/alerts` (motor e ro
 ## O que falta converter
 
 Rotas ainda não convertidas respondem `501 NOT_PORTED` e a tela mostra um aviso. Faltam: analytics detalhado,
-relatórios, organizações/licença/faturamento, políticas,
+relatórios, licença/faturamento, políticas,
 instalação em massa, testes de restauração, ransomware, conformidade, RMM, migração de motores, Hermes, IA e portal do cliente.
 
 No PostgreSQL a retenção de logs ainda não apaga nada: falta o resumo diário que o Python grava antes de apagar.

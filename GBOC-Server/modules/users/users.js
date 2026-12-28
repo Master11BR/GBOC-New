@@ -223,7 +223,8 @@ const AUDIT_LABELS = {
     'auth.login': 'Entrou', 'auth.login_fail': 'Falha de login', 'auth.setup': 'Primeiro acesso', 'auth.password_changed': 'Trocou a própria senha',
     'agents.pairing_rotated': 'Trocou a chave de pareamento', 'users.create': 'Criou usuário', 'users.update': 'Alterou usuário', 'users.delete': 'Excluiu usuário',
     'users.password_reset': 'Redefiniu senha', 'roles.create': 'Criou nível', 'roles.update': 'Alterou nível', 'roles.delete': 'Excluiu nível',
-    'settings.update': 'Alterou configurações', 'settings.export': 'Exportou configurações', 'settings.import': 'Importou configurações', 'settings.reset': 'Restaurou configurações padrão', 'maintenance.cleanup': 'Limpou dados antigos', 'alerts.rules': 'Alterou regras de alerta', 'alerts.test': 'Testou canal de aviso',
+    'settings.update': 'Alterou configurações', 'tenants.create': 'Criou organização', 'tenants.update': 'Alterou organização', 'tenants.delete': 'Excluiu organização', 'tenants.agents': 'Mudou agentes de organização',
+    'settings.export': 'Exportou configurações', 'settings.import': 'Importou configurações', 'settings.reset': 'Restaurou configurações padrão', 'maintenance.cleanup': 'Limpou dados antigos', 'alerts.rules': 'Alterou regras de alerta', 'alerts.test': 'Testou canal de aviso',
     'alerts.ack': 'Reconheceu alerta', 'alerts.resolve': 'Encerrou alerta'
 };
 

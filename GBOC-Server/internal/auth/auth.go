@@ -157,7 +157,8 @@ func (s *Service) User(r *http.Request) (*api.User, error) {
 		}
 		row, err := database.One(r.Context(), s.db, `SELECT u.id, u.username, u.display_name, u.role, u.tenant_id, c.permissions
 			FROM server_auth_tokens t JOIN server_auth_users u ON u.id = t.user_id LEFT JOIN server_auth_roles c ON c.name = LOWER(u.role)
-			WHERE t.token = $1 AND t.expires_at > $2 AND COALESCE(u.status, 'active') <> 'inactive'`, t, database.Now())
+				LEFT JOIN msp_organizations o ON o.org_id = u.tenant_id
+			WHERE t.token = $1 AND t.expires_at > $2 AND COALESCE(u.status, 'active') <> 'inactive' AND COALESCE(o.status, 'active') <> 'inactive'`, t, database.Now())
 		if err != nil {
 			return nil, err
 		}
@@ -206,6 +207,7 @@ func (s *Service) Setup(ctx context.Context, username, password, display string)
 var (
 	ErrCredentials = errors.New("credenciais inválidas")
 	ErrInactive    = errors.New("conta desativada")
+	ErrOrgInactive = errors.New("empresa desativada")
 	ErrTooMany     = errors.New("muitas tentativas; aguarde alguns minutos")
 )
 
@@ -215,8 +217,8 @@ func (s *Service) Login(ctx context.Context, username, password, ip string, reme
 	if s.blocked(who) {
 		return nil, 0, ErrTooMany
 	}
-	r, err := database.One(ctx, s.db, `SELECT id, username, display_name, role, tenant_id, password_hash, status
-		FROM server_auth_users WHERE LOWER(username) = LOWER($1)`, username)
+	r, err := database.One(ctx, s.db, `SELECT u.id, u.username, u.display_name, u.role, u.tenant_id, u.password_hash, u.status, o.status AS org_status
+		FROM server_auth_users u LEFT JOIN msp_organizations o ON o.org_id = u.tenant_id WHERE LOWER(u.username) = LOWER($1)`, username)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -231,6 +233,9 @@ func (s *Service) Login(ctx context.Context, username, password, ip string, reme
 	}
 	if strings.EqualFold(database.Str(r["status"]), "inactive") {
 		return nil, 0, ErrInactive
+	}
+	if database.Str(r["org_status"]) == "inactive" {
+		return nil, 0, ErrOrgInactive
 	}
 	s.mu.Lock()
 	delete(s.fails, who)

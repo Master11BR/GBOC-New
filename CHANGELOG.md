@@ -3,6 +3,14 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Organizações (`15.5.0`, 27/12/2026)
+- Tela **Multi-Tenant MSP** convertida: criar, editar, desativar e excluir organizações, com quantidade de agentes e usuários de cada uma. Só o administrador global altera; o usuário de uma empresa vê apenas a dela.
+- Novo botão **Agentes**: escolhe quais agentes são de cada empresa, respeitando o limite. O histórico acompanha o agente, e a escolha vale mais que a empresa informada por ele.
+- Desativar uma organização encerra a sessão dos usuários dela e impede a entrada. Os agentes continuam enviando dados.
+- Excluir uma organização com usuários é recusado. No Server em Python eles ficavam sem empresa e passavam a ver os dados de todas.
+- Corrigido na tela: nome e ID eram exibidos sem tratamento de HTML, e erro de leitura aparecia como "nenhuma organização".
+- Licença e faturamento, na mesma tela, continuam sem conversão e mostram isso em cada quadro.
+
 ### Sincronização entre servidores e armazenamento (`15.4.0`, 27/12/2026)
 - Tela **Replicação** mostra as pastas sincronizadas entre servidores: participantes, situação, último ciclo e motivo do bloqueio ou erro. Dados do Mini `2.0.30`. `GET /api/v1/server/replication/overview`.
 - Alerta novo: sincronização bloqueada (na hora) ou sem ficar em dia há mais de 1 hora.

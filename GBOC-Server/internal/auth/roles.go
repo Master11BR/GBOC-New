@@ -138,6 +138,8 @@ func need(r *http.Request) string {
 		return api.PermAudit
 	case p == "/api/v1/users" || strings.HasPrefix(p, "/api/v1/users/"):
 		return api.PermAll
+	case strings.HasPrefix(p, "/api/v1/tenant/") && (!read || p != "/api/v1/tenant/organizations"):
+		return api.PermAll
 	case serverPath.MatchString(p) && (!read || strings.HasSuffix(p, "/settings")):
 		return api.PermAll
 	case !read:

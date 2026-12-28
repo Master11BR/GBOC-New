@@ -104,6 +104,8 @@ func (h handler) login(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, core.ErrCredentials):
 		api.Fail(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Credenciais inválidas")
 		return
+	case errors.Is(err, core.ErrOrgInactive):
+		api.Fail(w, http.StatusForbidden, "ORG_INACTIVE", "O acesso da sua empresa está desativado. Fale com o administrador do GBOC.")
 	case errors.Is(err, core.ErrInactive):
 		api.Fail(w, http.StatusForbidden, "INACTIVE", "Conta desativada. Contate o administrador.")
 		return

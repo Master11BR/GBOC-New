@@ -41,7 +41,6 @@ func Register(r chi.Router, s *api.Server, a *auth.Service) {
 		r.Post("/{id}/password", h.password)
 		r.Delete("/{id}", h.remove)
 	})
-	r.Get("/api/v1/tenant/organizations", h.organizations)
 }
 
 var (
@@ -136,20 +135,6 @@ func (h handler) audit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	api.OK(w, map[string]any{"logs": rows, "entries": rows})
-}
-
-func (h handler) organizations(w http.ResponseWriter, r *http.Request) {
-	f, args := "", []any{}
-	if t := api.Tenant(r); t != "" {
-		f, args = " WHERE org_id = $1", []any{t}
-	}
-	rows, err := h.DB.Rows(r.Context(), `SELECT org_id AS id, name, COALESCE(plan, 'Standard') AS plan, COALESCE(max_agents, 25) AS max_agents, COALESCE(status, 'active') AS status, created_at
-		FROM msp_organizations`+f+" ORDER BY name", args...)
-	if err != nil {
-		api.Internal(w, r, err)
-		return
-	}
-	api.OK(w, map[string]any{"organizations": rows})
 }
 
 // optional distingue campo ausente (não muda) de campo nulo ou vazio (limpa).
