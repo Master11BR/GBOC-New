@@ -15,6 +15,7 @@ var (
 		"/api/v1/auth/login": true, "/api/v1/auth/setup": true, "/api/v1/auth/status": true, "/api/v1/auth/logout": true,
 		"/api/v1/version": true, "/api/v1/system/version": true, "/api/system/version": true, "/api/v2/system/version": true,
 		"/api/v1/system/ui-config": true,
+		"/api/v1/enroll": true, "/api/v1/enroll/script": true, "/api/v1/enroll/package": true,
 	}
 	agentExact = map[string]bool{
 		"/api/v1/agents/register": true, "/api/v1/agents/heartbeat": true, "/api/v1/agents/alert": true,

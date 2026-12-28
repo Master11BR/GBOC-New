@@ -21,6 +21,7 @@ func Register(r chi.Router, s *api.Server) {
 	h := handler{s}
 	r.Get("/api/v1/analytics/history", h.history)
 	r.Get("/api/v1/analytics/series", h.series)
+	r.Get("/api/v1/analytics/detailed", h.detailed)
 }
 
 type period struct {
@@ -265,4 +266,54 @@ func (h handler) series(w http.ResponseWriter, r *http.Request) {
 		out[k] = v
 	}
 	api.JSON(w, http.StatusOK, out)
+}
+
+func (h handler) detailed(w http.ResponseWriter, r *http.Request) {
+	p, ok := readPeriod(w, r)
+	if !ok {
+		return
+	}
+	tid := api.Tenant(r)
+	fromStr := p.from.Format("2006-01-02T15:04:05")
+	toStr := p.to.Format("2006-01-02T15:04:05")
+	sql := `SELECT x.agent_id, COALESCE(a.hostname, x.agent_id) AS hostname,
+		COUNT(*) AS executions,
+		SUM(CASE WHEN LOWER(COALESCE(x.status,'')) IN ('success','completed','succeeded','ok') THEN 1 ELSE 0 END) AS successes,
+		SUM(CASE WHEN LOWER(COALESCE(x.status,'')) IN ('failed','error','partial') THEN 1 ELSE 0 END) AS failures,
+		COALESCE(SUM(x.total_bytes), 0) AS total_bytes,
+		COALESCE(AVG(x.duration_seconds), 0) AS avg_duration
+		FROM (
+			SELECT agent_id, status, started_at AS start_time, COALESCE(bytes_processed, 0) AS total_bytes, COALESCE(duration_seconds, 0) AS duration_seconds FROM agent_task_executions WHERE started_at IS NOT NULL
+			UNION ALL
+			SELECT agent_id, status, start_time, COALESCE(total_bytes, 0) AS total_bytes, COALESCE(duration_seconds, 0) AS duration_seconds FROM backup_reports WHERE start_time IS NOT NULL
+		) x
+		LEFT JOIN agents a ON a.agent_id = x.agent_id
+		WHERE x.start_time >= $1 AND x.start_time < $2`
+	args := []any{fromStr, toStr}
+	if tid != "" {
+		sql += " AND a.tenant_id = $3"
+		args = append(args, tid)
+	}
+	sql += " GROUP BY x.agent_id, a.hostname ORDER BY total_bytes DESC"
+	byAgent, err := h.DB.Rows(r.Context(), sql, args...)
+	if err != nil {
+		api.Internal(w, r, err)
+		return
+	}
+	var totalExecs, totalOK, totalFail, totalBytes int64
+	for _, row := range byAgent {
+		totalExecs += database.Int(row["executions"])
+		totalOK += database.Int(row["successes"])
+		totalFail += database.Int(row["failures"])
+		totalBytes += database.Int(row["total_bytes"])
+	}
+	api.OK(w, map[string]any{
+		"summary": map[string]any{
+			"executions":  totalExecs,
+			"successes":   totalOK,
+			"failures":    totalFail,
+			"total_bytes": totalBytes,
+		},
+		"by_agent": byAgent,
+	})
 }

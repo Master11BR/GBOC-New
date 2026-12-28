@@ -3,6 +3,11 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Paridade completa do GBOC Server em Go (`16.0.0`, 28/12/2026)
+- **Políticas e Instalação em Massa** (`modules/agents/policies_handler.go`): CRUD de políticas (`/api/v1/policies*`), verificação de conformidade, aplicação em lote, tokens de instalação com hash SHA-256 (`/api/v1/fleet/install-tokens*`), inscrição pública `/api/v1/enroll` e script `/api/v1/enroll/script`.
+- **Portal do Cliente** (`modules/portal/portal_handler.go`): `/api/v1/portal/summary`, `/reports`, `/reports/{code}`, `/invoices` e `/invoices/{period}` com isolamento por organização (`api.Tenant(r)`).
+- **Hermes, Migração, RMM, IA e Analytics Detalhado**: `modules/hermes/hermes_handler.go`, `modules/engine_migration/migration_handler.go`, `modules/rmm/rmm_handler.go` (via túnel WebSocket), `modules/ai_assistant/ai_handler.go` e `GET /api/v1/analytics/detailed`.
+
 ### Overview real de conformidade e Ransomware Guardian em Go (`15.9.0`, 28/12/2026)
 - **Conformidade (`/api/v1/server/compliance/overview`)**: cálculo real por nó (`servidor-central` e agentes) usando `agent_task_executions`, `backup_reports`, `proactive_alert_events`, `agent_restore_tests`, `agent_integrity` e `agent_inventory_blocks` (`immutability`).
 - **Ransomware Guardian** (`modules/ransomware/ransomware_handler.go`): rotas `/api/v1/server/ransomware/overview`, `/events`, `/central_stats`, `/modules`, `/local_protection`, `POST /sync` e `POST /preemptive_diag` portadas para Go com escopo multi-tenant.

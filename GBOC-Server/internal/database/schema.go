@@ -119,6 +119,21 @@ var tables = []table{
 		"price_per_tb DOUBLE PRECISION", "currency VARCHAR(8)", "amount DOUBLE PRECISION", "details TEXT",
 		"integrity VARCHAR(64)", "closed_by TEXT", "closed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"},
 		[]string{"UNIQUE (period, tenant_id)"}},
+	{"backup_policies", []string{"id SERIAL PRIMARY KEY", "name TEXT NOT NULL", "description TEXT", "enabled BOOLEAN DEFAULT TRUE",
+		"priority INTEGER DEFAULT 100", "scope_all BOOLEAN DEFAULT FALSE", "tenant_id VARCHAR(100)", "agent_ids TEXT DEFAULT '[]'",
+		"task_filter TEXT DEFAULT ''", "settings TEXT DEFAULT '{}'", "version INTEGER DEFAULT 1", "created_by TEXT",
+		"created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "last_applied_at TIMESTAMP"}, nil},
+	{"install_tokens", []string{"id SERIAL PRIMARY KEY", "name TEXT NOT NULL", "token_hash VARCHAR(64) UNIQUE NOT NULL",
+		"token_prefix VARCHAR(16)", "tenant_id VARCHAR(100)", "expires_at TIMESTAMP NOT NULL", "max_uses INTEGER DEFAULT 0",
+		"uses INTEGER DEFAULT 0", "created_by TEXT", "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "last_used_at TIMESTAMP",
+		"revoked_at TIMESTAMP"}, nil},
+	{"agent_enrollments", []string{"id SERIAL PRIMARY KEY", "token_id INTEGER", "agent_id VARCHAR(255)", "hostname TEXT",
+		"ip_address TEXT", "tenant_id VARCHAR(100)", "status VARCHAR(20)", "message TEXT",
+		"created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, nil},
+	{"hermes_agent_stats", []string{"agent_id VARCHAR(100) PRIMARY KEY", "pending_messages INTEGER DEFAULT 0",
+		"burst_sync_count INTEGER DEFAULT 0", "last_burst_sync_at TIMESTAMP", "mesh_peers_online INTEGER DEFAULT 0",
+		"throttle_mbps DOUBLE PRECISION DEFAULT 0", "heal_events_count INTEGER DEFAULT 0",
+		"updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, nil},
 }
 
 var indexes = []string{

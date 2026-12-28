@@ -36,17 +36,22 @@ import (
 	"gboc-server/internal/winsvc"
 	"gboc-server/internal/ws"
 	"gboc-server/modules/agents"
+	aiassistant "gboc-server/modules/ai_assistant"
 	"gboc-server/modules/alerts"
 	"gboc-server/modules/analytics"
 	authroutes "gboc-server/modules/auth"
 	"gboc-server/modules/backups"
 	"gboc-server/modules/compliance"
 	configroutes "gboc-server/modules/config"
+	enginemigration "gboc-server/modules/engine_migration"
 	"gboc-server/modules/fleet"
 	"gboc-server/modules/hardware"
+	"gboc-server/modules/hermes"
+	"gboc-server/modules/logs"
+	"gboc-server/modules/portal"
 	"gboc-server/modules/ransomware"
 	"gboc-server/modules/reports"
-	"gboc-server/modules/logs"
+	"gboc-server/modules/rmm"
 	"gboc-server/modules/sync"
 	"gboc-server/modules/tenants"
 	"gboc-server/modules/users"
@@ -265,6 +270,11 @@ func Router(s *api.Server, a *auth.Service) http.Handler {
 	reports.Register(r, s)
 	compliance.Register(r, s)
 	ransomware.Register(r, s)
+	portal.Register(r, s)
+	hermes.Register(r, s)
+	enginemigration.Register(r, s)
+	rmm.Register(r, s)
+	aiassistant.Register(r, s)
 	configroutes.Register(r, s, a)
 	users.Register(r, s, a)
 	tenants.Register(r, s, a)

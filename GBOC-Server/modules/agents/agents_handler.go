@@ -57,6 +57,7 @@ func Register(r chi.Router, s *api.Server, a *auth.Service) {
 			r.HandleFunc("/{agent_id}/remote/api/*", h.remoteAPI)
 		})
 	})
+	registerPolicies(r, h)
 }
 
 // tenantOnly recusa agente que não existe ou que é de outro cliente.
