@@ -259,10 +259,23 @@ func (h handler) fillDRReadiness(rep *builtReport, ctx context.Context, agents [
 	for _, i := range integ {
 		integBy[database.Str(i["agent_id"])] = i
 	}
+	tests, err := h.DB.Rows(ctx, `SELECT agent_id,
+		MAX(CASE WHEN LOWER(COALESCE(status, '')) = 'passed' THEN COALESCE(completed_at, started_at) END) AS last_ok,
+		MAX(CASE WHEN LOWER(COALESCE(status, '')) = 'failed' THEN COALESCE(completed_at, started_at) END) AS last_fail
+		FROM agent_restore_tests GROUP BY agent_id`)
+	if err != nil {
+		return err
+	}
+	testBy := map[string]database.Row{}
+	for _, t := range tests {
+		testBy[database.Str(t["agent_id"])] = t
+	}
+	cut := database.Ago(35 * 24 * time.Hour)
 	ready := 0
 	rows := make([][]string, 0, len(agents))
 	for _, a := range agents {
 		aid := database.Str(a["agent_id"])
+		lastOK, lastFail := database.Str(testBy[aid]["last_ok"]), database.Str(testBy[aid]["last_fail"])
 		p := planBy[aid]
 		ig := integBy[aid]
 		hasPlan := p != nil && (database.Int(p["enabled"]) == 1 || p["enabled"] == true)
@@ -270,16 +283,29 @@ func (h handler) fillDRReadiness(rep *builtReport, ctx context.Context, agents [
 		if ig != nil {
 			fails = database.Int(ig["fails"])
 		}
-		st := "Parcial"
-		if hasPlan && fails == 0 {
+		// Só é "Pronto" com restauração comprovada: ter plano agendado não garante que restaura.
+		st := "Não comprovado"
+		switch {
+		case fails > 0 || (lastFail != "" && lastFail >= lastOK):
+			st = "Com falha"
+		case hasPlan && lastOK >= cut:
 			st = "Pronto"
 			ready++
+		case lastOK >= cut:
+			st = "Testado, sem plano ativo"
+		}
+		plan, shown := "Não", "Nunca"
+		if hasPlan {
+			plan = "Sim"
+		}
+		if lastOK != "" {
+			shown = lastOK
 		}
 		cron := "—"
 		if p != nil && database.Str(p["cron"]) != "" {
 			cron = database.Str(p["cron"])
 		}
-		rows = append(rows, []string{database.Str(a["hostname"]), fmt.Sprintf("%v", hasPlan), cron, strconv.FormatInt(fails, 10), st})
+		rows = append(rows, []string{database.Str(a["hostname"]), plan, cron, shown, strconv.FormatInt(fails, 10), st})
 	}
 	rep.KPIs = []kpiItem{
 		{Label: "Agentes avaliados", Value: strconv.Itoa(len(agents))},
@@ -287,10 +313,10 @@ func (h handler) fillDRReadiness(rep *builtReport, ctx context.Context, agents [
 	}
 	rep.Tables = []tableData{{
 		Title:   "Matriz de Prontidão para Desastres (DR)",
-		Columns: []string{"Agente", "Plano DR Ativo", "Agendamento", "Falhas Integridade", "Prontidão"},
+		Columns: []string{"Agente", "Plano DR Ativo", "Agendamento", "Último Teste Aprovado", "Falhas Integridade", "Prontidão"},
 		Rows:    rows,
 	}}
-	rep.Findings = []findingItem{{Text: fmt.Sprintf("%d de %d agentes com plano de DR ativo e sem falhas de integridade.", ready, len(agents))}}
+	rep.Findings = []findingItem{{Text: fmt.Sprintf("%d de %d agentes com plano ativo e restauração aprovada nos últimos 35 dias.", ready, len(agents))}}
 	return nil
 }
 

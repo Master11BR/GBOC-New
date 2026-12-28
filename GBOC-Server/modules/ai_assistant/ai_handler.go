@@ -170,6 +170,11 @@ func (h handler) query(w http.ResponseWriter, r *http.Request) {
 	cfg := h.loadConfigMap(r.Context())
 	_, _, _, _, snap := h.fleetSnapshot(r.Context(), api.Tenant(r))
 
+	if p := strings.ToLower(strings.TrimSpace(cfg["provider"])); p != "" && p != "ollama" {
+		api.OK(w, map[string]any{"provider": "deterministic-fallback",
+			"answer": "O provedor \"" + p + "\" ainda não está disponível neste Server; nenhuma IA foi consultada. Use o Ollama nas configurações de IA. Resumo operacional atual: " + snap})
+		return
+	}
 	host := strings.TrimRight(cfg["ollama_url"], "/")
 	model := cfg["ollama_model"]
 	if host != "" && model != "" {

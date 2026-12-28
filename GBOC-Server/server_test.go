@@ -54,9 +54,18 @@ func each(t *testing.T, fn func(*env)) {
 			}
 			t.Cleanup(func() { db.Close() })
 			for _, tb := range []string{"agents", "server_auth_users", "server_secrets", "server_settings", "server_auth_audit", "system_events",
-				"agent_repo_size_history", "agent_restore_tests", "agent_restore_plan", "agent_integrity", "agent_restore_history"} {
+				"agent_repo_size_history", "agent_restore_tests", "agent_restore_plan", "agent_integrity", "agent_restore_history", "agent_inventory_blocks",
+				"agent_enrollments", "install_tokens", "backup_policies", "hermes_agent_stats"} {
 				if _, err := db.Exec(ctx, "DELETE FROM "+tb); err != nil {
 					t.Fatal(err)
+				}
+			}
+			if cfg.Database == "postgres" {
+				// Os testes citam política e token pelo número: a contagem recomeça como num banco novo.
+				for _, sq := range []string{"backup_policies_id_seq", "install_tokens_id_seq"} {
+					if _, err := db.Exec(ctx, "ALTER SEQUENCE "+sq+" RESTART WITH 1"); err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 			a, err := auth.New(ctx, db)

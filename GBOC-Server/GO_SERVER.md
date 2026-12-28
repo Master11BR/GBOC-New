@@ -1,6 +1,6 @@
 # GBOC Server em Go
 
-Versão atual: `16.0.1`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
+Versão atual: `16.0.2`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
 Os dois usam a porta 8000: rode um de cada vez.
 
 ## Executar
@@ -53,9 +53,10 @@ relatórios executivos e consolidados (`/api/v1/reports/*` em Go), agregação d
 armazenamento dos repositórios; sincronização entre servidores (tela Replicação, dados do bloco `file_sync` do Mini `2.0.30`);
 organizações (tela Multi-Tenant MSP): cadastro, limite de agentes, agentes de cada empresa e licenciamento Ed25519 (`/api/v1/license`);
 faturamento MSP (`/api/v1/billing/*`: prévia, preços por cliente/padrão, fechamento mensal com integridade SHA-256, exportação CSV e reabertura);
-conformidade central (`/api/v1/server/compliance/*` e `/api/v1/compliance/overview`: overview do ecossistema, dashboard ISO/SOC2/HIPAA/LGPD, violações e certificados SHA-256);
+conformidade central (`/api/v1/server/compliance/*` e `/api/v1/compliance/overview`: overview do ecossistema, cobertura de backup, violações e comprovantes; não avalia o atendimento a normas);
 ransomware guardian (`/api/v1/server/ransomware/*`: overview, eventos, estatísticas centrais, módulos, proteção local e diagnóstico preventivo);
 políticas centrais (`/api/v1/policies/*`) e instalação em massa (`/api/v1/fleet/install-tokens*`, `/api/v1/enroll`, `/api/v1/enroll/script`);
+**o Mini e o `gboc-agent` em Go ainda não aceitam política central**, e o Server mostra isso ao aplicar;
 portal do cliente (`/api/v1/portal/*`: resumo, relatórios permitidos e demonstrativos fechados);
 hermes hub (`/api/v1/server/hermes/*`), migração de motores (`/api/v1/migration/*`), RMM (`/api/v1/rmm/*`), IA copilot (`/api/v1/ai/*`) e analytics detalhado (`/api/v1/analytics/detailed`).
 testes de restauração, verificação dos buckets e restaurações (tela Restaurar e Validar, dados do Mini `2.0.33`; só consulta, o agente é quem executa).
@@ -82,7 +83,17 @@ Tela **Operações > Alertas e Falhas**. Código em `modules/alerts` (motor e ro
 
 ## O que falta converter
 
-Todas as telas operacionais e administrativas principais já estão portadas para Go (rotas sem implementação continuam respondendo `501 NOT_PORTED`).
+Rotas sem implementação respondem `501 NOT_PORTED`, e a tela mostra um aviso. Hoje são:
+
+- Analytics completo (`/api/v1/analytics/comprehensive`).
+- Indicadores de DR (`/api/v1/dr/kpis`), usados em Prontidão DR, Instant VM e Virtual Lab.
+- Pacote de atualização dos agentes (`/api/v1/fleet/update/*`) e operações em lote.
+- Marca e agendamento dos relatórios (`/api/v1/reports/branding`, `/api/v1/reports/schedules`, hoje `404`).
+- Aplicação de política central no lado do agente em Go.
+
+## Instalação em massa
+
+Copie o `gboc-agent.exe` para `data\updates` do Server (ou aponte `GBOC_AGENT_PACKAGE` para ele). Sem o arquivo, o script para antes de cadastrar a máquina.
 
 ## Testes
 

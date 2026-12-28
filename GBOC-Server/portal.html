@@ -21,6 +21,12 @@
 <style>
 :root { --brand:#2a78d6; --ink:#1f2328; --ink2:#5f6368; --line:#e3e4e8; --bg:#f4f5f7; --card:#fff; --ok:#0a7a0a; --warn:#9a6400; --bad:#b42323; }
 @media (prefers-color-scheme: dark) { :root { --ink:#e8eaed; --ink2:#a8adb3; --line:#30343a; --bg:#15171a; --card:#1e2125; --ok:#4cc36a; --warn:#e6b450; --bad:#ff7b72; } }
+/* O tema do GBOC (data-theme) vale mais que o do sistema; sem isto o texto claro do tema caía sobre cartão branco. */
+html[data-theme="dark"] { --ink:#e8eaed; --ink2:#a8adb3; --line:#30343a; --bg:#15171a; --card:#1e2125; --ok:#4cc36a; --warn:#e6b450; --bad:#ff7b72; }
+html[data-theme="light"] { --ink:#1f2328; --ink2:#5f6368; --line:#e3e4e8; --bg:#f4f5f7; --card:#fff; --ok:#0a7a0a; --warn:#9a6400; --bad:#b42323; }
+html body { background:var(--bg) !important; color:var(--ink) !important; }
+html body .card, html body .kpi { background:var(--card) !important; color:var(--ink) !important; border-color:var(--line); }
+html body .kpi { border-top-color:var(--brand); }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 "Segoe UI", Inter, Roboto, Arial, sans-serif; }
 header { background:var(--card); border-bottom:3px solid var(--brand); padding:14px 22px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
@@ -46,7 +52,7 @@ th { text-align:left; color:var(--ink2); font-weight:600; border-bottom:1px soli
 td { border-bottom:1px solid var(--line); padding:7px 8px; vertical-align:top; }
 .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:.78em; font-weight:600; }
 .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
-.pill.ok { background:color-mix(in srgb, var(--ok) 14%, transparent); } .pill.warn { background:color-mix(in srgb, var(--warn) 16%, transparent); } .pill.bad { background:color-mix(in srgb, var(--bad) 14%, transparent); }
+.pill.neutral { background:var(--line); color:var(--ink2); } .pill.ok { background:color-mix(in srgb, var(--ok) 14%, transparent); } .pill.warn { background:color-mix(in srgb, var(--warn) 16%, transparent); } .pill.bad { background:color-mix(in srgb, var(--bad) 14%, transparent); }
 .bars { display:flex; align-items:flex-end; gap:3px; height:120px; padding-top:6px; }
 .bars div { flex:1; display:flex; flex-direction:column-reverse; min-width:4px; }
 .bars span { display:block; }
@@ -92,7 +98,7 @@ footer { text-align:center; color:var(--ink2); font-size:.78em; padding:20px; }
         if (!r.ok) throw new Error(d.detail || d.message || ('HTTP ' + r.status));
         return d;
     }
-    const tone = (t) => t === 'ok' ? 'ok' : t === 'warn' ? 'warn' : 'bad';
+    const tone = (t) => ['ok', 'warn', 'neutral'].includes(t) ? t : 'bad';
 
     function brand(d) {
         const b = d.branding || {};
@@ -120,7 +126,7 @@ footer { text-align:center; color:var(--ink2); font-size:.78em; padding:20px; }
             const rate = k.success_pct;
             box.innerHTML = `<div class="kpis">
                 <div class="kpi"><div class="l">Backups concluídos (30 dias)</div><div class="v ${rate == null ? '' : rate >= 95 ? 'ok' : rate >= 80 ? 'warn' : 'bad'}">${rate == null ? '—' : rate.toLocaleString('pt-BR') + '%'}</div><div class="s">${k.runs} execução(ões)</div></div>
-                <div class="kpi"><div class="l">Rotinas em dia</div><div class="v ${k.tasks && k.tasks_in_rpo === k.tasks ? 'ok' : 'warn'}">${k.tasks_in_rpo}/${k.tasks}</div><div class="s">dentro do prazo de proteção</div></div>
+                <div class="kpi"><div class="l">Rotinas em dia</div><div class="v ${!k.tasks ? '' : k.tasks_in_rpo === k.tasks ? 'ok' : 'warn'}">${k.tasks_in_rpo}/${k.tasks}</div><div class="s">dentro do prazo de proteção</div></div>
                 <div class="kpi"><div class="l">Servidores</div><div class="v">${k.agents_online}/${k.agents}</div><div class="s">comunicando agora</div></div>
                 <div class="kpi"><div class="l">Dados protegidos</div><div class="v">${esc(k.storage)}</div><div class="s">armazenamento de backup</div></div>
                 <div class="kpi"><div class="l">Teste de restauração</div><div class="v ${k.last_restore_test_ok ? 'ok' : k.last_restore_test ? 'bad' : ''}" style="font-size:1.05em">${k.last_restore_test ? (k.last_restore_test_ok ? 'Aprovado' : 'Com problema') : 'Não realizado'}</div><div class="s">${esc(k.last_restore_test || 'nenhum nos últimos 30 dias')}</div></div>
@@ -129,7 +135,7 @@ footer { text-align:center; color:var(--ink2); font-size:.78em; padding:20px; }
             <div class="grid2">
                 <div class="card"><h2>Execuções por dia</h2>${bars(d.daily)}</div>
                 <div class="card"><h2>Servidores</h2><table><thead><tr><th>Servidor</th><th>Situação</th><th>Último backup</th><th>Rotinas</th></tr></thead><tbody>
-                    ${d.agents.map(a => `<tr><td><b>${esc(a.hostname)}</b></td><td><span class="pill ${a.status === 'online' ? 'ok' : 'bad'}">${a.status === 'online' ? 'online' : 'sem comunicação'}</span></td><td>${esc(a.last_backup)}</td><td>${a.tasks_in_rpo}/${a.tasks} em dia</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nenhum servidor.</td></tr>'}</tbody></table></div>
+                    ${d.agents.map(a => `<tr><td><b>${esc(a.hostname)}</b></td><td><span class="pill ${a.status === 'online' ? 'ok' : 'bad'}">${a.status === 'online' ? 'online' : 'sem comunicação'}</span></td><td>${esc(a.last_backup)}</td><td>${a.tasks ? `${a.tasks_in_rpo}/${a.tasks} em dia` : 'sem agenda'}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nenhum servidor.</td></tr>'}</tbody></table></div>
             </div>
             <div class="card"><h2>Rotinas de backup</h2><table><thead><tr><th>Servidor</th><th>Rotina</th><th>Agenda</th><th>Último backup com sucesso</th><th>Situação</th></tr></thead><tbody>
                 ${d.tasks.map(t => `<tr><td>${esc(t.hostname)}</td><td><b>${esc(t.task)}</b></td><td>${esc(t.schedule)}</td><td>${esc(t.last_success)}</td><td><span class="pill ${tone(t.tone)}">${esc(t.status)}</span></td></tr>`).join('') || '<tr><td colspan="5" class="empty">Nenhuma rotina.</td></tr>'}</tbody></table></div>

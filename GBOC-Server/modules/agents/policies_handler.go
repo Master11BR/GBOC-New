@@ -52,6 +52,10 @@ func (h handler) listPolicies(w http.ResponseWriter, r *http.Request) {
 		api.Internal(w, r, err)
 		return
 	}
+	if err := h.countTargets(r, rows); err != nil {
+		api.Internal(w, r, err)
+		return
+	}
 	for _, row := range rows {
 		row["agent_ids"] = parseJSON(row["agent_ids"], []any{})
 		row["settings"] = parseJSON(row["settings"], map[string]any{})
@@ -198,72 +202,6 @@ func (h handler) deletePolicy(w http.ResponseWriter, r *http.Request) {
 	api.OK(w, nil)
 }
 
-func (h handler) policiesCompliance(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	tid := api.Tenant(r)
-	polSQL := "SELECT * FROM backup_policies WHERE enabled = TRUE"
-	var polArgs []any
-	if tid != "" {
-		polSQL += " AND (scope_all = TRUE OR tenant_id = $1)"
-		polArgs = append(polArgs, tid)
-	}
-	pols, err := h.DB.Rows(ctx, polSQL+" ORDER BY priority DESC", polArgs...)
-	if err != nil {
-		api.Internal(w, r, err)
-		return
-	}
-	agSQL := "SELECT agent_id, hostname, tenant_id, status FROM agents"
-	var agArgs []any
-	if tid != "" {
-		agSQL += " WHERE tenant_id = $1"
-		agArgs = append(agArgs, tid)
-	}
-	agents, err := h.DB.Rows(ctx, agSQL+" ORDER BY hostname", agArgs...)
-	if err != nil {
-		api.Internal(w, r, err)
-		return
-	}
-	taskRows, err := h.DB.Rows(ctx, "SELECT agent_id, COUNT(*) AS n, SUM(CASE WHEN enabled = TRUE THEN 1 ELSE 0 END) AS en FROM agent_tasks WHERE removed_at IS NULL GROUP BY agent_id")
-	if err != nil {
-		api.Internal(w, r, err)
-		return
-	}
-	taskByAg := map[string]int64{}
-	for _, t := range taskRows {
-		taskByAg[database.Str(t["agent_id"])] = database.Int(t["en"])
-	}
-
-	items := make([]map[string]any, 0, len(agents))
-	compliantCount := 0
-	for _, a := range agents {
-		aid := database.Str(a["agent_id"])
-		atid := database.Str(a["tenant_id"])
-		var matched []int64
-		for _, p := range pols {
-			if policyTargets(p, aid, atid) {
-				matched = append(matched, database.Int(p["id"]))
-			}
-		}
-		ok := len(matched) == 0 || taskByAg[aid] > 0
-		if ok {
-			compliantCount++
-		}
-		items = append(items, map[string]any{
-			"agent_id":   aid,
-			"hostname":   database.Str(a["hostname"]),
-			"compliant":  ok,
-			"policy_ids": matched,
-			"tasks":      taskByAg[aid],
-		})
-	}
-	api.OK(w, map[string]any{
-		"total_agents":     len(agents),
-		"compliant_agents": compliantCount,
-		"policies_count":   len(pols),
-		"items":            items,
-	})
-}
-
 func policyTargets(p database.Row, agentID, tenantID string) bool {
 	if b, ok := p["scope_all"].(bool); ok && b {
 		return true
@@ -311,102 +249,20 @@ func (h handler) applyPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
-	agents, err := h.DB.Rows(r.Context(), "SELECT agent_id, hostname, tenant_id FROM agents ORDER BY hostname")
+	if !policyOn(pol) {
+		api.Fail(w, http.StatusBadRequest, "POLICY_DISABLED", "Política desativada.")
+		return
+	}
+	job, err := h.runPolicy(r, pol, body.AgentIDs)
 	if err != nil {
 		api.Internal(w, r, err)
 		return
 	}
-	filterSet := map[string]bool{}
-	for _, id := range body.AgentIDs {
-		filterSet[id] = true
+	if job == nil {
+		api.Fail(w, http.StatusBadRequest, "NO_TARGET", "Nenhum agente tem esta política como efetiva (verifique o alvo e as prioridades).")
+		return
 	}
-	results := []map[string]any{}
-	applied := 0
-	for _, a := range agents {
-		aid := database.Str(a["agent_id"])
-		if len(filterSet) > 0 && !filterSet[aid] {
-			continue
-		}
-		if len(filterSet) == 0 && !policyTargets(pol, aid, database.Str(a["tenant_id"])) {
-			continue
-		}
-		if !h.WS.Connected(aid) {
-			results = append(results, map[string]any{
-				"agent_id": aid,
-				"hostname": database.Str(a["hostname"]),
-				"status":   "offline",
-				"detail":   "Agente desconectado do túnel WebSocket; nenhuma alteração aplicada.",
-			})
-			continue
-		}
-		res, werr := h.WS.Request(r.Context(), aid, map[string]any{
-			"type":    "command",
-			"command": "api_request",
-			"data": map[string]any{
-				"method": http.MethodPost,
-				"path":   "/api/v1/policies/apply",
-				"body": map[string]any{
-					"policy_id":   pid,
-					"name":        database.Str(pol["name"]),
-					"task_filter": database.Str(pol["task_filter"]),
-					"settings":    parseJSON(pol["settings"], map[string]any{}),
-				},
-				"timeout": 30,
-			},
-		}, 35*time.Second)
-		if werr != nil {
-			results = append(results, map[string]any{
-				"agent_id": aid,
-				"hostname": database.Str(a["hostname"]),
-				"status":   "error",
-				"detail":   werr.Error(),
-			})
-			continue
-		}
-		sc := int(database.Int(res["status_code"]))
-		switch {
-		case sc >= 200 && sc < 300:
-			applied++
-			results = append(results, map[string]any{
-				"agent_id": aid,
-				"hostname": database.Str(a["hostname"]),
-				"status":   "applied",
-			})
-		case sc == http.StatusNotFound || sc == http.StatusNotImplemented:
-			results = append(results, map[string]any{
-				"agent_id": aid,
-				"hostname": database.Str(a["hostname"]),
-				"status":   "unsupported",
-				"detail":   fmt.Sprintf("Agente não suporta aplicação remota de políticas (HTTP %d).", sc),
-			})
-		default:
-			results = append(results, map[string]any{
-				"agent_id": aid,
-				"hostname": database.Str(a["hostname"]),
-				"status":   "error",
-				"detail":   fmt.Sprintf("Agente respondeu HTTP %d.", sc),
-			})
-		}
-	}
-	jobStatus := "failed"
-	if len(results) > 0 && applied == len(results) {
-		jobStatus = "completed"
-	} else if applied > 0 {
-		jobStatus = "partial"
-	}
-	if applied > 0 {
-		_, _ = h.DB.Exec(r.Context(), "UPDATE backup_policies SET last_applied_at = $1 WHERE id = $2", database.Now(), pid)
-	}
-	api.OK(w, map[string]any{
-		"job": map[string]any{
-			"id":        fmt.Sprintf("pol-%d-%d", pid, time.Now().Unix()),
-			"policy_id": pid,
-			"status":    jobStatus,
-			"applied":   applied,
-			"targets":   len(results),
-			"results":   results,
-		},
-	})
+	api.OK(w, map[string]any{"job": job})
 }
 
 func nullStr(s string) any {
@@ -606,11 +462,10 @@ func (h handler) findAgentPackage() string {
 	}
 	candidates = append(candidates,
 		filepath.Join(h.Cfg.RootDir, "data", "updates", "gboc-agent.exe"),
-		filepath.Join(h.Cfg.RootDir, "data", "updates", "gboc-agent.zip"),
 		filepath.Join(h.Cfg.RootDir, "..", "..", "gboc-engine", "bin", "gboc-agent.exe"),
 	)
 	for _, p := range candidates {
-		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() && strings.EqualFold(filepath.Ext(p), ".exe") {
 			return p
 		}
 	}
@@ -629,7 +484,7 @@ func (h handler) enrollPackage(w http.ResponseWriter, r *http.Request) {
 	}
 	pkgPath := h.findAgentPackage()
 	if pkgPath == "" {
-		api.Fail(w, http.StatusNotFound, "PACKAGE_NOT_FOUND", "Nenhum pacote do GBOC Agent publicado no Server.")
+		api.Fail(w, http.StatusNotFound, "PACKAGE_NOT_FOUND", "Nenhum programa do GBOC Agent publicado no Server. Copie o gboc-agent.exe para a pasta data\\updates do Server.")
 		return
 	}
 	w.Header().Set("Content-Disposition", "attachment; filename="+filepathBase(pkgPath))
@@ -656,18 +511,19 @@ $InstallDir = 'C:\Program Files\GBOC-Agent'
 $DataDir = Join-Path $InstallDir 'data'
 New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 
+# Baixa o programa ANTES de cadastrar: sem pacote, a máquina não aparece no Server como se estivesse instalada.
+$pkgFile = Join-Path $InstallDir 'gboc-agent.exe'
+Invoke-WebRequest -UseBasicParsing -Uri "$ServerUrl/api/v1/enroll/package?token=$([uri]::EscapeDataString($Token))" -OutFile $pkgFile
+
 $AgentId = $env:COMPUTERNAME.ToLower()
 $body = @{ token = $Token; agent_id = $AgentId; hostname = $env:COMPUTERNAME; os_info = 'windows'; agent_type = 'full' } | ConvertTo-Json
 $resp = Invoke-RestMethod -Method Post -Uri "$ServerUrl/api/v1/enroll" -ContentType 'application/json' -Body $body
 
-$pkgFile = Join-Path $InstallDir 'gboc-agent.exe'
-Invoke-WebRequest -UseBasicParsing -Uri "$ServerUrl/api/v1/enroll/package?token=$([uri]::EscapeDataString($Token))" -OutFile $pkgFile
-
-$cfg = @{ server_url = $ServerUrl; agent_id = $resp.agent_id; agent_key = $resp.pairing_key } | ConvertTo-Json
-$cfg | Set-Content -Path (Join-Path $DataDir 'gboc_server.json') -Encoding UTF8
-
+# O próprio programa grava a ligação em data\gboc_server.json.
 & $pkgFile servico instalar -data $DataDir -server $ServerUrl -agent-id $resp.agent_id -agent-key $resp.pairing_key
+if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar o serviço do GBOC Agent (código $LASTEXITCODE)." }
 & $pkgFile servico iniciar
+if ($LASTEXITCODE -ne 0) { throw "Serviço instalado, mas não iniciou (código $LASTEXITCODE)." }
 Write-Output "GBOC Agent instalado e inscrito: $($resp.agent_id)"
 `, serverURL, strings.TrimSpace(token))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

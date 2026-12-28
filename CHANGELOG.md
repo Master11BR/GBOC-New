@@ -3,6 +3,15 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Situação só com evidência e telas de Políticas e do Portal (`16.0.2`, 28/12/2026)
+- **Portal do Cliente**: a tela "Situação" quebrava ao abrir, porque o Server não enviava rotinas, execuções por dia, prazos e testes de restauração. Agora usa as mesmas contas do painel da frota. Corrigidas também as cores (texto claro sobre cartão branco) e a rotina "Manual" pintada como falha.
+- **Políticas**: a tela mostrava "undefined" e nunca o resultado de "Aplicar". O Server chamava uma rota que nenhum agente tem; agora usa `api/agent-ops/apply-policy`, respeita a prioridade e mostra a resposta de cada agente. A conformidade compara versão e agendamento informados pelo agente; quem não informa aparece como "sem dados", não como conforme. **O Mini e o `gboc-agent` em Go ainda não aceitam política central**: a tela diz isso.
+- **Ransomware**: pasta que o agente não move nem apaga era contada como arquivo-isca e como trava WORM. WORM só aparece se o agente informar; arquivo-isca sem informação aparece como "não informado". Integridade só conta se verificada nos últimos 35 dias. O painel não afirma mais "Trava VSS" e "Proteção MBR/GPT", que o Server não verifica.
+- **Conformidade**: "validação em dia" exige teste ou verificação dos últimos 35 dias; falha antiga já superada por um teste aprovado não reprova mais. A nota não vira 100% quando é zero. O percentual por norma (ISO, SOC 2, HIPAA, LGPD) deixou de repetir a cobertura de backup: aparece como não avaliado. O código SHA-256 do certificado é identificado como sendo só dos metadados.
+- **Relatório de prontidão para desastres (REP-10)**: "Pronto" exige restauração aprovada nos últimos 35 dias, não só plano agendado.
+- **Instalação em massa**: o script baixa o programa antes de cadastrar a máquina e para se o serviço não instalar ou não iniciar. Só aceita `.exe`.
+- **Hermes**: lote de mensagens era descartado com resposta de aceito; agora é recusado (`501`), e o agente mantém a fila. **IA**: provedor diferente do Ollama avisa que não está disponível.
+
 ### Correções de verdade operacional, segurança e Portal do Cliente (`16.0.1`, 28/12/2026)
 - **Políticas (`/api/v1/policies/{id}/apply`)**: envia de fato pelo túnel WebSocket e retorna `offline`/`failed`/`partial`/`completed` reais.
 - **Antivírus e Ransomware**: detecção real de EDR/AV local (inclui Kaspersky, Defender e outros serviços sem falso positivo) e `is_protected` / `worm_storage_locked` só ficam ativos quando há proteção real configurada.

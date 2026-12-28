@@ -165,6 +165,11 @@ func (h handler) burstSync(w http.ResponseWriter, r *http.Request) {
 	if !h.authorizeAgent(w, r, body.AgentID) {
 		return
 	}
+	if len(body.Messages) > 0 {
+		// O Server não tem onde guardar essas mensagens: recusar faz o agente mantê-las na fila dele.
+		api.Fail(w, http.StatusNotImplemented, "NOT_SUPPORTED", "Este Server não guarda mensagens em lote do Hermes; nada foi recebido. Mantenha-as na fila do agente.")
+		return
+	}
 	now := database.Now()
 	_, err := h.DB.Exec(r.Context(), `INSERT INTO hermes_agent_stats (agent_id, pending_messages, burst_sync_count, last_burst_sync_at, updated_at)
 		VALUES ($1, 0, 1, $2, $2)

@@ -42,7 +42,7 @@ func TestRansomwareGuardian(t *testing.T) {
 			t.Fatalf("insert alert event: %v", err)
 		}
 
-		if b := e.want(200, "GET", "/api/v1/server/ransomware/overview", ""); !strings.Contains(b, `"total_canaries":3`) || !strings.Contains(b, `"worm_storage_locked":true`) {
+		if b := e.want(200, "GET", "/api/v1/server/ransomware/overview", ""); !strings.Contains(b, `"total_canaries":0`) || !strings.Contains(b, `"canaries_reported":false`) || !strings.Contains(b, `"worm_storage_locked":false`) {
 			t.Fatalf("ransomware overview inesperado: %s", b)
 		}
 		if b := e.want(200, "GET", "/api/v1/server/ransomware/events", ""); !strings.Contains(b, `"Evento simulado"`) {

@@ -13,6 +13,7 @@ import (
 
 	"gboc-server/internal/api"
 	"gboc-server/internal/database"
+	"gboc-server/modules/fleet"
 	"gboc-server/modules/reports"
 )
 
@@ -73,75 +74,31 @@ func (h handler) summary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	agents, err := h.DB.Rows(ctx, "SELECT agent_id, hostname, status, agent_version, last_heartbeat FROM agents WHERE tenant_id = $1 ORDER BY hostname", tid)
+	out, err := fleet.PortalSummary(ctx, h.DB, tid, 30)
 	if err != nil {
 		api.Internal(w, r, err)
 		return
 	}
-
-	cut30 := database.Ago(30 * 24 * time.Hour)
-	runs, err := h.DB.Rows(ctx, `SELECT x.agent_id, LOWER(COALESCE(x.status, '')) AS status, x.start_time
-		FROM (
-			SELECT agent_id, status, started_at AS start_time FROM agent_task_executions WHERE started_at >= $1
-			UNION ALL
-			SELECT agent_id, status, start_time FROM backup_reports WHERE start_time >= $1
-		) x JOIN agents a ON a.agent_id = x.agent_id WHERE a.tenant_id = $2`, cut30, tid)
-	if err != nil {
-		api.Internal(w, r, err)
-		return
-	}
-	var okN, failN int64
-	for _, run := range runs {
-		st := database.Str(run["status"])
-		if st == "success" || st == "completed" || st == "succeeded" || st == "ok" {
-			okN++
-		} else if st == "failed" || st == "error" || st == "partial" {
-			failN++
-		}
-	}
-	online := 0
-	for _, a := range agents {
-		if strings.EqualFold(database.Str(a["status"]), "online") {
-			online++
-		}
-	}
-
-	repoRow, _ := database.One(ctx, h.DB, `SELECT COALESCE(SUM(r.size_bytes), 0) AS total
-		FROM agent_repositories r JOIN agents a ON a.agent_id = r.agent_id
-		WHERE a.tenant_id = $1 AND r.removed_at IS NULL`, tid)
-	var storageBytes int64
-	if repoRow != nil {
-		storageBytes = database.Int(repoRow["total"])
-	}
-
-	alerts, _ := h.DB.Rows(ctx, `SELECT e.severity, e.title, e.message, e.first_seen
+	rows, err := h.DB.Rows(ctx, `SELECT e.severity, e.title, e.message, e.first_seen
 		FROM proactive_alert_events e JOIN agents a ON a.agent_id = e.agent_id
 		WHERE e.status <> 'resolved' AND a.tenant_id = $1 ORDER BY e.first_seen DESC LIMIT 20`, tid)
-
-	tests, _ := h.DB.Rows(ctx, `SELECT t.started_at, t.repository_name, t.status, t.files_ok, t.files_tested
-		FROM agent_restore_tests t JOIN agents a ON a.agent_id = t.agent_id
-		WHERE a.tenant_id = $1 ORDER BY t.started_at DESC LIMIT 10`, tid)
-
-	totalRuns := okN + failN
-	var successPct any
-	if totalRuns > 0 {
-		successPct = float64(int(float64(okN)/float64(totalRuns)*1000+0.5)) / 10
+	if err != nil {
+		api.Internal(w, r, err)
+		return
 	}
-
-	api.OK(w, map[string]any{
-		"tenant": map[string]any{"id": tid, "name": database.Str(org["name"]), "plan": database.Str(org["plan"])},
-		"kpis": map[string]any{
-			"success_pct":   successPct,
-			"runs":          totalRuns,
-			"agents":        len(agents),
-			"agents_online": online,
-			"storage_bytes": storageBytes,
-		},
-		"agents":        agents,
-		"alerts":        alerts,
-		"restore_tests": tests,
-		"generated_at":  time.Now().Format("02/01/2006 15:04"),
-	})
+	alerts := make([]map[string]any, 0, len(rows))
+	for _, a := range rows {
+		since := database.Str(a["first_seen"])
+		if t, perr := database.ParseTime(since); perr == nil {
+			since = t.Format("02/01/2006 15:04")
+		}
+		alerts = append(alerts, map[string]any{"severity": database.Str(a["severity"]), "title": database.Str(a["title"]),
+			"message": database.Str(a["message"]), "since": since})
+	}
+	out["tenant"] = map[string]any{"id": tid, "name": database.Str(org["name"]), "plan": database.Str(org["plan"])}
+	out["alerts"] = alerts
+	out["generated_at"] = time.Now().Format("02/01/2006 15:04")
+	api.OK(w, out)
 }
 
 func (h handler) reports(w http.ResponseWriter, r *http.Request) {

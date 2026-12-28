@@ -71,9 +71,9 @@ async function loadServerRansomwareData() {
 
         if (document.getElementById('rw-status-label')) document.getElementById('rw-status-label').textContent = d.status_label || 'SENTINEL ACTIVE';
         if (document.getElementById('rw-kpi-protected')) document.getElementById('rw-kpi-protected').textContent = `${d.protected_agents || 0} / ${d.total_agents || 0}`;
-        if (document.getElementById('rw-kpi-canaries')) document.getElementById('rw-kpi-canaries').textContent = d.total_canaries || 0;
+        if (document.getElementById('rw-kpi-canaries')) document.getElementById('rw-kpi-canaries').textContent = d.canaries_reported ? (d.total_canaries || 0) : 'Não informado';
         if (document.getElementById('rw-kpi-compromised')) document.getElementById('rw-kpi-compromised').textContent = d.total_compromised || 0;
-        if (document.getElementById('rw-kpi-worm')) document.getElementById('rw-kpi-worm').textContent = d.worm_storage_locked ? 'ATIVO (WORM)' : 'DESATIVADO';
+        if (document.getElementById('rw-kpi-worm')) document.getElementById('rw-kpi-worm').textContent = d.worm_storage_locked ? 'ATIVO (WORM)' : 'NÃO CONFIRMADO';
 
         const agents = d.agents || [];
         if (tbody) {
@@ -88,7 +88,7 @@ async function loadServerRansomwareData() {
                         <td><strong style="color:var(--primary)">${Number(a.canaries) || 0}</strong></td>
                         <td style="color:${a.compromised > 0 ? 'var(--danger)' : 'inherit'};font-weight:${a.compromised > 0 ? '700' : 'normal'}">${Number(a.compromised) || 0}</td>
                         <td><span class="badge badge-info">${esc((a.threat_level || 'LOW').toUpperCase())}</span></td>
-                        <td style="font-size:0.82em;color:var(--text-muted)">${esc(a.last_scan || 'Hoje')}</td>
+                        <td style="font-size:0.82em;color:var(--text-muted)">${esc(a.last_scan || 'Nunca')}</td>
                     </tr>
                 `).join('');
             }
@@ -106,7 +106,7 @@ async function loadServerRansomwareData() {
 
         if (eventsTbody) {
             if (!events.length) {
-                eventsTbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted)">Nenhum evento ou alarme de ransomware registrado. Sistema 100% íntegro.</td></tr>';
+                eventsTbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted)">Nenhum evento ou alarme de ransomware registrado.</td></tr>';
             } else {
                 eventsTbody.innerHTML = events.map(ev => `
                     <tr>

@@ -62,14 +62,12 @@ func (h handler) loadOverviewData(ctx context.Context, tenantID string) (map[str
 		return nil, err
 	}
 	immByAgent := map[string]map[string]any{}
-	immUpdated := map[string]string{}
 	for _, r := range immRows {
 		aid := database.Str(r["agent_id"])
 		var m map[string]any
 		if json.Unmarshal([]byte(database.Str(r["payload_json"])), &m) == nil && m != nil {
 			immByAgent[aid] = m
 		}
-		immUpdated[aid] = database.Str(r["updated_at"])
 	}
 
 	integRows, err := h.DB.Rows(ctx, `SELECT agent_id,
@@ -101,7 +99,8 @@ func (h handler) loadOverviewData(ctx context.Context, tenantID string) (map[str
 	}
 
 	var protectedAgents, totalCanaries, totalCompromised int64
-	wormLocked := false
+	wormLocked, canariesKnown := false, false
+	cut35d := database.Ago(35 * 24 * time.Hour)
 	agentOut := make([]map[string]any, 0, len(agents))
 
 	for _, a := range agents {
@@ -110,9 +109,9 @@ func (h handler) loadOverviewData(ctx context.Context, tenantID string) (map[str
 		var canaries int64
 		immEnabled := false
 		if imm != nil {
-			canaries = database.Int(imm["protected_folders_count"])
-			if b, ok := imm["enabled"].(bool); ok && b && canaries > 0 {
-				immEnabled = true
+			// "protected_folders" são pastas que o agente não move nem apaga: não são arquivos-isca nem trava WORM.
+			if v, ok := imm["canary_files_count"]; ok {
+				canaries, canariesKnown = database.Int(v), true
 			}
 			if b, ok := imm["worm_enabled"].(bool); ok && b {
 				wormLocked = true
@@ -122,14 +121,12 @@ func (h handler) loadOverviewData(ctx context.Context, tenantID string) (map[str
 				wormLocked = true
 				immEnabled = true
 			}
-			if canaries > 0 {
-				wormLocked = true
-				immEnabled = true
-			}
 		}
 		fails := integFail[aid]
 		alertsN := openAlerts[aid]
-		hasRealProtection := canaries > 0 || immEnabled || (integEnabled[aid] > 0 && integLast[aid] != "" && fails == 0)
+		// Verificação de integridade só conta enquanto é recente.
+		checked := integEnabled[aid] > 0 && integLast[aid] != "" && integLast[aid] >= cut35d
+		hasRealProtection := canaries > 0 || immEnabled || checked
 		isProtected := hasRealProtection && fails == 0 && alertsN == 0
 		if isProtected {
 			protectedAgents++
@@ -146,12 +143,6 @@ func (h handler) loadOverviewData(ctx context.Context, tenantID string) (map[str
 			threat = "MEDIUM"
 		}
 		lastScan := integLast[aid]
-		if lastScan == "" {
-			lastScan = immUpdated[aid]
-		}
-		if lastScan == "" {
-			lastScan = database.Str(a["last_heartbeat"])
-		}
 		agentOut = append(agentOut, map[string]any{
 			"agent_id":     aid,
 			"hostname":     database.Str(a["hostname"]),
@@ -165,7 +156,9 @@ func (h handler) loadOverviewData(ctx context.Context, tenantID string) (map[str
 	}
 
 	statusLabel := "SENTINEL ACTIVE"
-	if totalCompromised > 0 {
+	if len(agents) == 0 {
+		statusLabel = "SEM AGENTES"
+	} else if totalCompromised > 0 {
 		statusLabel = "ALERTA CRÍTICO"
 	} else if len(agents) > 0 && protectedAgents < int64(len(agents)) {
 		statusLabel = "ATENÇÃO PARCIAL"
@@ -176,6 +169,7 @@ func (h handler) loadOverviewData(ctx context.Context, tenantID string) (map[str
 		"protected_agents":    protectedAgents,
 		"total_agents":        len(agents),
 		"total_canaries":      totalCanaries,
+		"canaries_reported":   canariesKnown,
 		"total_compromised":   totalCompromised,
 		"worm_storage_locked": wormLocked,
 		"agents":              agentOut,
@@ -284,18 +278,31 @@ func (h handler) centralStats(w http.ResponseWriter, r *http.Request) {
 
 func (h handler) modules(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	cnt := func(sql string) int64 {
-		rows, err := h.DB.Rows(ctx, sql)
+	cnt := func(sql string, args ...any) int64 {
+		rows, err := h.DB.Rows(ctx, sql, args...)
 		if err != nil || len(rows) == 0 {
 			return 0
 		}
 		return database.Int(rows[0]["n"])
 	}
+	cut := database.Ago(35 * 24 * time.Hour)
+	mod := func(id, name, icon, desc string, on bool) map[string]any {
+		st := "NÃO VALIDADO"
+		if on {
+			st = "ATIVO"
+		}
+		return map[string]any{"id": id, "name": name, "icon": icon, "description": desc, "enabled": on, "validated": on, "status": st}
+	}
 	mods := []map[string]any{
-		{"id": "immutability_guard", "name": "Pastas Imutáveis", "enabled": cnt("SELECT COUNT(*) AS n FROM agent_inventory_blocks WHERE block = 'immutability'") > 0},
-		{"id": "integrity_scrub", "name": "Verificação de Integridade", "enabled": cnt("SELECT COUNT(*) AS n FROM agent_integrity WHERE enabled = TRUE") > 0},
-		{"id": "proactive_alerts", "name": "Alertas Proativos", "enabled": cnt("SELECT COUNT(*) AS n FROM proactive_alert_rules WHERE enabled = TRUE") > 0},
-		{"id": "restore_validation", "name": "Validação de Restauração", "enabled": cnt("SELECT COUNT(*) AS n FROM agent_restore_tests") > 0},
+		mod("integrity_scrub", "Verificação de Integridade", "fa-magnifying-glass", "Algum agente conferiu as cópias nos últimos 35 dias, sem falhas pendentes.",
+			cnt("SELECT COUNT(*) AS n FROM agent_integrity WHERE enabled = TRUE AND COALESCE(failures, 0) = 0 AND last_run_at >= $1", cut) > 0),
+		mod("restore_validation", "Validação de Restauração", "fa-rotate-left", "Algum teste de restauração aprovado nos últimos 35 dias.",
+			cnt("SELECT COUNT(*) AS n FROM agent_restore_tests WHERE LOWER(COALESCE(status, '')) = 'passed' AND COALESCE(completed_at, started_at) >= $1", cut) > 0),
+		mod("immutability_guard", "Imutabilidade (WORM)", "fa-lock", "Algum agente informou trava WORM ou Object Lock ligada no destino.",
+			cnt(`SELECT COUNT(*) AS n FROM agent_inventory_blocks WHERE block = 'immutability' AND (REPLACE(payload_json, ' ', '') LIKE '%"object_lock":true%'
+				OR REPLACE(payload_json, ' ', '') LIKE '%"worm_enabled":true%')`) > 0),
+		mod("proactive_alerts", "Alertas Proativos", "fa-bell", "Há regras de alerta ligadas neste Server.",
+			cnt("SELECT COUNT(*) AS n FROM proactive_alert_rules WHERE enabled = TRUE") > 0),
 	}
 	api.OK(w, map[string]any{"modules": mods})
 }

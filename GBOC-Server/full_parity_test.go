@@ -102,7 +102,7 @@ func TestParidadeCompletaGoServer(t *testing.T) {
 		if b := e.want(200, "GET", "/api/v1/server/hermes/queue/stats", ""); !strings.Contains(b, `"total_pending":4`) {
 			t.Fatalf("hermes queue stats: %s", b)
 		}
-		e.want(200, "POST", "/api/v1/server/hermes/burst-sync", `{"agent_id":"a-mini","messages":[{"k":"v"}]}`)
+		e.want(501, "POST", "/api/v1/server/hermes/burst-sync", `{"agent_id":"a-mini","messages":[{"k":"v"}]}`)
 		if b := e.want(200, "GET", "/api/v1/server/hermes/mesh", ""); !strings.Contains(b, `"a-mini"`) {
 			t.Fatalf("hermes mesh: %s", b)
 		}

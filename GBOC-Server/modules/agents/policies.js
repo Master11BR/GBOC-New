@@ -111,22 +111,18 @@
             const p = S.policies.find(x => String(x.id) === b.dataset.apply);
             const ok = window.gbocConfirm ? await gbocConfirm(`Aplicar "${p.name}" em ${p.effective_on} agente(s)? As tarefas e configurações serão ajustadas conforme a política.`, { title: 'Aplicar política', type: 'warning' }) : confirm('Aplicar?');
             if (!ok) return;
-            try { const d = await api(`/api/v1/policies/${p.id}/apply`, { method: 'POST', body: '{}' }); pollJob(d.job.id); }
+            try { const d = await api(`/api/v1/policies/${p.id}/apply`, { method: 'POST', body: '{}' }); showJob(d.job); }
             catch (e) { toast(e.message, 'error'); }
         });
     }
 
-    function pollJob(id) {
-        clearInterval(S.timer);
-        const show = (j) => {
-            const box = document.getElementById('pc-job'); if (!box) return;
-            box.innerHTML = `<div style="border:1px solid var(--border);border-radius:8px;padding:10px;font-size:.88em"><b>Lote #${j.id} — ${esc(j.action_label)}</b> ${j.status === 'running' ? '<i class="fas fa-spinner fa-spin"></i>' : `<span class="badge badge-success">${j.ok_count} ok</span> ${j.fail_count ? `<span class="badge badge-error">${j.fail_count} erro(s)</span>` : ''}`}
-                ${(j.results || []).map(r => `<div style="margin-top:4px">${r.status === 'ok' ? '<i class="fas fa-check" style="color:var(--success)"></i>' : r.status === 'running' ? '<i class="fas fa-spinner fa-spin"></i>' : '<i class="fas fa-xmark" style="color:var(--danger)"></i>'} <b>${esc(r.hostname)}</b> ${esc(r.message || '')}</div>`).join('')}</div>`;
-        };
-        S.timer = setInterval(async () => {
-            try { const d = await api('/api/v1/fleet/jobs/' + id); show(d.job); if (d.job.status !== 'running') { clearInterval(S.timer); setTimeout(load, 4000); } }
-            catch (e) { clearInterval(S.timer); }
-        }, 2000);
+    // O Server responde quando todos os agentes já responderam: o resultado vem pronto.
+    async function showJob(j) {
+        await load();
+        const box = document.getElementById('pc-job'); if (!box) return;
+        const icon = { applied: ['fa-check', 'success'], offline: ['fa-plug-circle-xmark', 'warning'], unsupported: ['fa-ban', 'warning'] };
+        box.innerHTML = `<div style="border:1px solid var(--border);border-radius:8px;padding:10px;font-size:.88em"><b>${esc(j.action_label)}</b> <span class="badge badge-${j.ok_count ? 'success' : 'warning'}">${j.ok_count} aplicado(s)</span> ${j.fail_count ? `<span class="badge badge-error">${j.fail_count} não aplicado(s)</span>` : ''}
+            ${(j.results || []).map(r => { const [i, c] = icon[r.status] || ['fa-xmark', 'danger']; return `<div style="margin-top:4px"><i class="fas ${i}" style="color:var(--${c})"></i> <b>${esc(r.hostname)}</b> ${esc(r.message || '')}</div>`; }).join('')}</div>`;
     }
 
     function renderComp() {
@@ -142,7 +138,7 @@
             <p style="font-size:.76em;color:var(--text-muted)">Comparado com os dados sincronizados pelos agentes (atualiza a cada sincronização). ${S.comp.without_policy.length} agente(s) sem política.</p>`;
         box.querySelectorAll('[data-reapply]').forEach(b => b.onclick = async () => {
             const [pid, aid] = b.dataset.reapply.split('|');
-            try { const d = await api(`/api/v1/policies/${pid}/apply`, { method: 'POST', body: JSON.stringify({ agent_ids: [aid] }) }); toast('Reaplicando…', 'info'); pollJob(d.job.id); }
+            try { const d = await api(`/api/v1/policies/${pid}/apply`, { method: 'POST', body: JSON.stringify({ agent_ids: [aid] }) }); showJob(d.job); }
             catch (e) { toast(e.message, 'error'); }
         });
     }

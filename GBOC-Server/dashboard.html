@@ -1008,7 +1008,7 @@ function gbocToggleSidebarCollapse(){
         <!-- TAB: RANSOMWARE (Centralizado & Local) -->
         <div id="tab-ransomware" class="tab-section">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px">
-                <h2 style="font-size:1.3em;margin:0"><i class="fas fa-shield-virus" style="color:var(--danger);margin-right:8px"></i> Detecção de Ransomware — Visão Centralizada &amp; Suíte de Proteção (7 Módulos)</h2>
+                <h2 style="font-size:1.3em;margin:0"><i class="fas fa-shield-virus" style="color:var(--danger);margin-right:8px"></i> Detecção de Ransomware — Visão Centralizada</h2>
                 <div style="display:flex;gap:8px">
                     <button class="btn btn-warning" onclick="runPreemptiveAIDiag()"><i class="fas fa-brain"></i> Diagnóstico Preemptivo IA</button>
                     <button class="btn btn-primary" onclick="loadServerRansomware()"><i class="fas fa-sync-alt"></i> Atualizar Telemetria</button>
@@ -1023,11 +1023,11 @@ function gbocToggleSidebarCollapse(){
                 </div>
                 <div class="kpi-card">
                     <div class="kpi-header"><span>Canary Files Total</span><div class="kpi-icon blue"><i class="fas fa-dove"></i></div></div>
-                    <div class="kpi-value" id="rw-canaries">—</div><div class="kpi-sub">ativos</div>
+                    <div class="kpi-value" id="rw-canaries">—</div><div class="kpi-sub">informados pelos agentes</div>
                 </div>
                 <div class="kpi-card">
                     <div class="kpi-header"><span>Comprometidos</span><div class="kpi-icon red"><i class="fas fa-exclamation-triangle"></i></div></div>
-                    <div class="kpi-value" id="rw-compromised">—</div><div class="kpi-sub">canaries alterados</div>
+                    <div class="kpi-value" id="rw-compromised">—</div><div class="kpi-sub">falhas de integridade</div>
                 </div>
                 <div class="kpi-card">
                     <div class="kpi-header"><span>Varreduras (7d)</span><div class="kpi-icon orange"><i class="fas fa-search"></i></div></div>
@@ -1051,7 +1051,7 @@ function gbocToggleSidebarCollapse(){
 
             <!-- Grade dos 7 Módulos de Proteção Nativa -->
             <div class="panel" style="margin-bottom:20px">
-                <h3 style="margin:0 0 16px;font-size:1.05em;color:var(--primary)"><i class="fas fa-cubes"></i> 7 Módulos Nativos da Suíte Anti-Ransomware</h3>
+                <h3 style="margin:0 0 16px;font-size:1.05em;color:var(--primary)"><i class="fas fa-cubes"></i> Módulos com validação real</h3>
                 <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));gap:12px" id="rw-7modules-grid">
                     <div style="background:var(--bg-input);padding:14px;border-radius:10px;border:1px solid var(--border)">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
@@ -3640,7 +3640,7 @@ function gbocToggleSidebarCollapse(){
                 if(!r.ok){showTabPlaceholder('rw-agents-table',7,'Endpoint não disponível');return}
                 const d=await r.json();
                 document.getElementById('rw-protected').textContent=d.protected_agents||0;
-                document.getElementById('rw-canaries').textContent=d.total_canaries||0;
+                document.getElementById('rw-canaries').textContent=d.canaries_reported?(d.total_canaries||0):'—';
                 document.getElementById('rw-compromised').textContent=d.total_compromised||0;
                 document.getElementById('rw-scans').textContent=(d.scans_7d===null||d.scans_7d===undefined)?'—':d.scans_7d;
 
@@ -3652,7 +3652,7 @@ function gbocToggleSidebarCollapse(){
                         if(document.getElementById('srv-av-name')) document.getElementById('srv-av-name').textContent = locD.av_name || 'Nenhum Antivírus / EDR detectado';
                         if(document.getElementById('srv-av-status')){
                             if(locD.av_installed && locD.av_active){
-                                document.getElementById('srv-av-status').textContent = 'Proteção em tempo real ativa • Trava VSS ativada • Proteção MBR/GPT ativa';
+                                document.getElementById('srv-av-status').textContent = 'Antivírus instalado e em execução neste servidor';
                             }else if(locD.av_installed && !locD.av_active){
                                 document.getElementById('srv-av-status').textContent = 'AV/EDR instalado, porém inativo no host local';
                             }else{
@@ -3709,7 +3709,7 @@ function gbocToggleSidebarCollapse(){
                         <td><span class="badge ${a.is_protected?'badge-success':'badge-error'}">${a.is_protected?'PROTEGIDO':'EXPOSTO'}</span></td>
                         <td>${a.canaries||0}</td>
                         <td style="color:${a.compromised>0?'var(--danger)':'inherit'}">${a.compromised||0}</td>
-                        <td style="font-size:.82em;color:var(--text-muted)">${a.last_scan?fmtDateTime(a.last_scan):'Hoje'}</td>
+                        <td style="font-size:.82em;color:var(--text-muted)">${a.last_scan?fmtDateTime(a.last_scan):'Nunca'}</td>
                         <td><span class="badge ${m.badge}">${tl.toUpperCase()}</span></td>
                     </tr>`;
                 }).join('');

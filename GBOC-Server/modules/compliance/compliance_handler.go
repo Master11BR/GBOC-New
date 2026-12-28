@@ -155,6 +155,7 @@ func (h handler) buildDashboard(ctx context.Context, tenantID string) (map[strin
 		})
 	}
 
+	const note = "Não avaliado: o Server mede cobertura de backup (global_coverage_pct), não o atendimento à norma."
 	return map[string]any{
 		"global_coverage_pct": coveragePct,
 		"global_stats": map[string]any{
@@ -164,10 +165,10 @@ func (h handler) buildDashboard(ctx context.Context, tenantID string) (map[strin
 			"failed_backups_24h":     fail24h,
 		},
 		"standards": map[string]any{
-			"iso_27001": map[string]any{"requirement": "Backup documentado e testado", "coverage_pct": coveragePct},
-			"soc2_cc9":  map[string]any{"requirement": "Recuperabilidade verificada", "coverage_pct": coveragePct},
-			"hipaa_164": map[string]any{"requirement": "Backup de dados de saúde", "coverage_pct": coveragePct},
-			"lgpd":      map[string]any{"requirement": "Proteção de dados pessoais", "coverage_pct": coveragePct},
+			"iso_27001": map[string]any{"requirement": "Backup documentado e testado", "coverage_pct": nil, "note": note},
+			"soc2_cc9":  map[string]any{"requirement": "Recuperabilidade verificada", "coverage_pct": nil, "note": note},
+			"hipaa_164": map[string]any{"requirement": "Backup de dados de saúde", "coverage_pct": nil, "note": note},
+			"lgpd":      map[string]any{"requirement": "Proteção de dados pessoais", "coverage_pct": nil, "note": note},
 		},
 		"agent_count":  len(outAgents),
 		"agents":       outAgents,
@@ -314,6 +315,7 @@ func (h handler) certificates(w http.ResponseWriter, r *http.Request) {
 			"total_bytes":          totalBytes,
 			"snapshot_id":          snap,
 			"digital_proof_sha256": hex.EncodeToString(sum[:]),
+			"proof_scope":          "metadados do registro; não comprova o conteúdo dos arquivos",
 			"certificate_id":       fmt.Sprintf("GBOC-CERT-%08d", id),
 		})
 	}
@@ -375,22 +377,24 @@ func (h handler) overview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rtRows, err := h.DB.Rows(ctx, `SELECT agent_id,
-		SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'passed' AND COALESCE(completed_at, started_at) >= $1 THEN 1 ELSE 0 END) AS passed_35d,
-		SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'failed' THEN 1 ELSE 0 END) AS failed_n
-		FROM agent_restore_tests GROUP BY agent_id`, cut35d)
+		MAX(CASE WHEN LOWER(COALESCE(status, '')) = 'passed' THEN COALESCE(completed_at, started_at) END) AS last_ok,
+		MAX(CASE WHEN LOWER(COALESCE(status, '')) = 'failed' THEN COALESCE(completed_at, started_at) END) AS last_fail
+		FROM agent_restore_tests GROUP BY agent_id`)
 	if err != nil {
 		api.Internal(w, r, err)
 		return
 	}
-	rtPassed := map[string]int64{}
-	rtFailed := map[string]int64{}
+	rtPassed := map[string]bool{} // último teste aprovado e recente
+	rtFailed := map[string]bool{} // o teste mais novo falhou (falha antiga já superada não reprova)
 	for _, r := range rtRows {
 		aid := database.Str(r["agent_id"])
-		rtPassed[aid] = database.Int(r["passed_35d"])
-		rtFailed[aid] = database.Int(r["failed_n"])
+		ok, fail := database.Str(r["last_ok"]), database.Str(r["last_fail"])
+		rtFailed[aid] = fail != "" && fail >= ok
+		rtPassed[aid] = ok != "" && ok >= cut35d
 	}
 
-	intRows, err := h.DB.Rows(ctx, `SELECT agent_id, COUNT(*) AS total, COALESCE(SUM(failures), 0) AS fails FROM agent_integrity GROUP BY agent_id`)
+	intRows, err := h.DB.Rows(ctx, `SELECT agent_id, SUM(CASE WHEN enabled = TRUE AND last_run_at >= $1 THEN 1 ELSE 0 END) AS total,
+		COALESCE(SUM(failures), 0) AS fails FROM agent_integrity GROUP BY agent_id`, cut35d)
 	if err != nil {
 		api.Internal(w, r, err)
 		return
@@ -490,19 +494,20 @@ func (h handler) overview(w http.ResponseWriter, r *http.Request) {
 			failing++
 			details = append(details, fmt.Sprintf("%d alerta(s) crítico(s)", critByAgent[aid]))
 		}
-		if rtFailed[aid] > 0 || intFails[aid] > 0 {
+		if rtFailed[aid] || intFails[aid] > 0 {
 			failing++
 			details = append(details, "Falha em validação de restauração/integridade")
-		} else if rtPassed[aid] > 0 || intTotal[aid] > 0 {
+		} else if rtPassed[aid] || intTotal[aid] > 0 {
 			passing++
 			details = append(details, "Validação de restauração/integridade em dia")
 		} else {
-			details = append(details, "Sem validação de restauração registrada")
+			failing++
+			details = append(details, "Sem validação de restauração/integridade nos últimos 35 dias")
 		}
 		if imm := immByAgent[aid]; imm != nil {
-			if database.Int(imm["protected_folders_count"]) > 0 || imm["engine_guard"] == true {
+			if imm["object_lock"] == true || imm["worm_enabled"] == true {
 				passing++
-				details = append(details, "Imutabilidade / proteção local ativa")
+				details = append(details, "Imutabilidade (WORM) informada pelo agente")
 			}
 		}
 
@@ -531,7 +536,7 @@ func (h handler) overview(w http.ResponseWriter, r *http.Request) {
 	for _, item := range ecosystem {
 		sumScore += item["score"].(float64)
 	}
-	avgScore := 100.0
+	avgScore := 0.0
 	if len(ecosystem) > 0 {
 		avgScore = math.Round(sumScore/float64(len(ecosystem))*10) / 10
 	}
@@ -544,7 +549,8 @@ func (h handler) overview(w http.ResponseWriter, r *http.Request) {
 	backupEnc := false
 	encAlgo := ""
 	opRows, _ := h.DB.Rows(ctx, `SELECT b.payload_json FROM agent_inventory_blocks b
-		LEFT JOIN agents a ON a.agent_id = b.agent_id WHERE b.block IN ('operation', 'immutability')`)
+		JOIN agents a ON a.agent_id = b.agent_id
+		WHERE b.block IN ('operation', 'immutability') AND ($1 = '' OR a.tenant_id = $1)`, tenantID)
 	for _, r := range opRows {
 		var m map[string]any
 		if json.Unmarshal([]byte(database.Str(r["payload_json"])), &m) == nil && m != nil {
@@ -575,7 +581,29 @@ func (h handler) overview(w http.ResponseWriter, r *http.Request) {
 		encSummary = "TLS no servidor / backup sem criptografia confirmada"
 	}
 
+	violations := 0
+	for _, item := range ecosystem {
+		violations += item["failing"].(int)
+	}
+	polRows, err := h.DB.Rows(ctx, "SELECT COUNT(*) AS n FROM backup_policies WHERE enabled = TRUE AND ($1 = '' OR scope_all = TRUE OR tenant_id = $1)", tenantID)
+	if err != nil {
+		api.Internal(w, r, err)
+		return
+	}
+	policies := int64(0)
+	if len(polRows) > 0 {
+		policies = database.Int(polRows[0]["n"])
+	}
+	now := database.Now()
+	for _, item := range ecosystem {
+		item["last_audit"] = now
+	}
+
 	api.OK(w, map[string]any{
+		"avg_score":             avgScore,
+		"total_policies":        policies,
+		"total_violations":      violations,
+		"last_audit":            now,
 		"score":                 avgScore,
 		"lgpd_status":           lgpdStatus,
 		"encryption_algorithm":  encSummary,

@@ -18,10 +18,10 @@ async function loadComplianceData() {
         }
         const data = await r.json();
 
-        if (document.getElementById('cp-kpi-score')) document.getElementById('cp-kpi-score').textContent = `${data.score || 100}%`;
-        if (document.getElementById('cp-kpi-lgpd')) document.getElementById('cp-kpi-lgpd').textContent = data.lgpd_status || 'COMPLIANT';
+        if (document.getElementById('cp-kpi-score')) document.getElementById('cp-kpi-score').textContent = `${data.score ?? 0}%`;
+        if (document.getElementById('cp-kpi-lgpd')) document.getElementById('cp-kpi-lgpd').textContent = data.lgpd_status || '—';
         if (document.getElementById('cp-kpi-nodes')) document.getElementById('cp-kpi-nodes').textContent = data.ecosystem_total_nodes || (data.agents ? data.agents.length : 0);
-        if (document.getElementById('cp-kpi-cipher')) document.getElementById('cp-kpi-cipher').textContent = data.encryption_algorithm || 'AES-256-GCM';
+        if (document.getElementById('cp-kpi-cipher')) document.getElementById('cp-kpi-cipher').textContent = data.encryption_algorithm || '—';
 
         const agents = data.agents || [];
         if (!agents.length) {
