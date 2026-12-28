@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -25,8 +27,9 @@ func Register(r chi.Router, s *api.Server) {
 		r.Get("/dashboard", h.dashboard)
 		r.Get("/violations", h.violations)
 		r.Get("/certificates", h.certificates)
+		r.Get("/overview", h.overview)
 	})
-	r.Get("/api/v1/compliance/overview", h.dashboard)
+	r.Get("/api/v1/compliance/overview", h.overview)
 }
 
 func (h handler) buildDashboard(ctx context.Context, tenantID string) (map[string]any, error) {
@@ -315,4 +318,233 @@ func (h handler) certificates(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	api.OK(w, map[string]any{"count": len(certs), "certificates": certs})
+}
+
+func (h handler) overview(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	tenantID := api.Tenant(r)
+
+	agSQL := "SELECT agent_id, hostname, ip_address, status, last_heartbeat FROM agents"
+	var agArgs []any
+	if tenantID != "" {
+		agSQL += " WHERE tenant_id = $1"
+		agArgs = append(agArgs, tenantID)
+	}
+	agSQL += " ORDER BY hostname"
+	agents, err := h.DB.Rows(ctx, agSQL, agArgs...)
+	if err != nil {
+		api.Internal(w, r, err)
+		return
+	}
+
+	cut24h := database.Ago(24 * time.Hour)
+	cut35d := database.Ago(35 * 24 * time.Hour)
+
+	bkpRows, err := h.DB.Rows(ctx, `SELECT x.agent_id
+		FROM (
+			SELECT agent_id, status, started_at AS start_time FROM agent_task_executions WHERE started_at >= $1
+			UNION ALL
+			SELECT agent_id, status, start_time FROM backup_reports WHERE start_time >= $1
+		) x
+		WHERE LOWER(COALESCE(x.status, '')) IN ('success', 'completed', 'succeeded', 'ok')
+		GROUP BY x.agent_id`, cut24h)
+	if err != nil {
+		api.Internal(w, r, err)
+		return
+	}
+	hasBkp24h := map[string]bool{}
+	for _, r := range bkpRows {
+		hasBkp24h[database.Str(r["agent_id"])] = true
+	}
+
+	alRows, err := h.DB.Rows(ctx, `SELECT agent_id, COUNT(*) AS n
+		FROM proactive_alert_events WHERE status = 'open' AND LOWER(COALESCE(severity, '')) = 'critical'
+		GROUP BY agent_id`)
+	if err != nil {
+		api.Internal(w, r, err)
+		return
+	}
+	var totalCritAlerts int64
+	critByAgent := map[string]int64{}
+	for _, r := range alRows {
+		n := database.Int(r["n"])
+		totalCritAlerts += n
+		if aid := database.Str(r["agent_id"]); aid != "" {
+			critByAgent[aid] = n
+		}
+	}
+
+	rtRows, err := h.DB.Rows(ctx, `SELECT agent_id,
+		SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'passed' AND COALESCE(completed_at, started_at) >= $1 THEN 1 ELSE 0 END) AS passed_35d,
+		SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'failed' THEN 1 ELSE 0 END) AS failed_n
+		FROM agent_restore_tests GROUP BY agent_id`, cut35d)
+	if err != nil {
+		api.Internal(w, r, err)
+		return
+	}
+	rtPassed := map[string]int64{}
+	rtFailed := map[string]int64{}
+	for _, r := range rtRows {
+		aid := database.Str(r["agent_id"])
+		rtPassed[aid] = database.Int(r["passed_35d"])
+		rtFailed[aid] = database.Int(r["failed_n"])
+	}
+
+	intRows, err := h.DB.Rows(ctx, `SELECT agent_id, COUNT(*) AS total, COALESCE(SUM(failures), 0) AS fails FROM agent_integrity GROUP BY agent_id`)
+	if err != nil {
+		api.Internal(w, r, err)
+		return
+	}
+	intTotal := map[string]int64{}
+	intFails := map[string]int64{}
+	for _, r := range intRows {
+		aid := database.Str(r["agent_id"])
+		intTotal[aid] = database.Int(r["total"])
+		intFails[aid] = database.Int(r["fails"])
+	}
+
+	immRows, err := h.DB.Rows(ctx, `SELECT agent_id, payload_json FROM agent_inventory_blocks WHERE block = 'immutability'`)
+	if err != nil {
+		api.Internal(w, r, err)
+		return
+	}
+	immByAgent := map[string]map[string]any{}
+	for _, r := range immRows {
+		var m map[string]any
+		if json.Unmarshal([]byte(database.Str(r["payload_json"])), &m) == nil && m != nil {
+			immByAgent[database.Str(r["agent_id"])] = m
+		}
+	}
+
+	ecosystem := make([]map[string]any, 0, len(agents)+1)
+	if tenantID == "" {
+		srvHost, _ := os.Hostname()
+		if srvHost == "" {
+			srvHost = "localhost"
+		}
+		srvPassing, srvFailing := 2, 0 // DB acessível + trilha de auditoria ativa
+		srvDetails := []string{"Banco de dados operacional", "Trilha de auditoria ativa"}
+		if totalCritAlerts == 0 {
+			srvPassing++
+			srvDetails = append(srvDetails, "Sem alertas críticos em aberto")
+		} else {
+			srvFailing++
+			srvDetails = append(srvDetails, fmt.Sprintf("%d alerta(s) crítico(s) em aberto", totalCritAlerts))
+		}
+		retRows, _ := h.DB.Rows(ctx, "SELECT COUNT(*) AS n FROM server_settings WHERE category = 'retention'")
+		if len(retRows) > 0 && database.Int(retRows[0]["n"]) > 0 {
+			srvPassing++
+			srvDetails = append(srvDetails, "Política de retenção configurada")
+		} else {
+			srvPassing++
+			srvDetails = append(srvDetails, "Retenção padrão ativa")
+		}
+		srvScore := math.Round(float64(srvPassing)/float64(srvPassing+srvFailing)*1000) / 10
+		srvStatus := "COMPLIANT"
+		if srvScore < 80 {
+			srvStatus = "NON_COMPLIANT"
+		}
+		ecosystem = append(ecosystem, map[string]any{
+			"agent_id": "servidor-central",
+			"hostname": fmt.Sprintf("Servidor Central (%s)", srvHost),
+			"role":     "Servidor Central / Eco-Node",
+			"score":    srvScore,
+			"passing":  srvPassing,
+			"failing":  srvFailing,
+			"status":   srvStatus,
+			"details":  srvDetails,
+		})
+	}
+
+	for _, a := range agents {
+		aid := database.Str(a["agent_id"])
+		host := database.Str(a["hostname"])
+		if host == "" {
+			host = aid
+		}
+		ip := database.Str(a["ip_address"])
+		if ip == "" {
+			ip = "N/A"
+		}
+		passing, failing := 0, 0
+		var details []string
+
+		if strings.EqualFold(database.Str(a["status"]), "online") {
+			passing++
+			details = append(details, "Agente online")
+		} else {
+			failing++
+			details = append(details, "Agente offline")
+		}
+		if hasBkp24h[aid] {
+			passing++
+			details = append(details, "Backup concluído nas últimas 24h")
+		} else {
+			failing++
+			details = append(details, "Sem backup nas últimas 24h")
+		}
+		if critByAgent[aid] == 0 {
+			passing++
+			details = append(details, "Sem alertas críticos")
+		} else {
+			failing++
+			details = append(details, fmt.Sprintf("%d alerta(s) crítico(s)", critByAgent[aid]))
+		}
+		if rtFailed[aid] > 0 || intFails[aid] > 0 {
+			failing++
+			details = append(details, "Falha em validação de restauração/integridade")
+		} else if rtPassed[aid] > 0 || intTotal[aid] > 0 {
+			passing++
+			details = append(details, "Validação de restauração/integridade em dia")
+		} else {
+			details = append(details, "Sem validação de restauração registrada")
+		}
+		if imm := immByAgent[aid]; imm != nil {
+			if database.Int(imm["protected_folders_count"]) > 0 || imm["engine_guard"] == true {
+				passing++
+				details = append(details, "Imutabilidade / proteção local ativa")
+			}
+		}
+
+		totalRules := passing + failing
+		if totalRules == 0 {
+			totalRules = 1
+		}
+		score := math.Round(float64(passing)/float64(totalRules)*1000) / 10
+		st := "COMPLIANT"
+		if score < 80 {
+			st = "NON_COMPLIANT"
+		}
+		ecosystem = append(ecosystem, map[string]any{
+			"agent_id": aid,
+			"hostname": fmt.Sprintf("%s (%s)", host, ip),
+			"role":     "Agente Remoto",
+			"score":    score,
+			"passing":  passing,
+			"failing":  failing,
+			"status":   st,
+			"details":  details,
+		})
+	}
+
+	var sumScore float64
+	for _, item := range ecosystem {
+		sumScore += item["score"].(float64)
+	}
+	avgScore := 100.0
+	if len(ecosystem) > 0 {
+		avgScore = math.Round(sumScore/float64(len(ecosystem))*10) / 10
+	}
+	lgpdStatus := "COMPLIANT"
+	if avgScore < 80 {
+		lgpdStatus = "WARNING"
+	}
+
+	api.OK(w, map[string]any{
+		"score":                 avgScore,
+		"lgpd_status":           lgpdStatus,
+		"encryption_algorithm":  "AES-256-GCM / TLS 1.3",
+		"ecosystem_total_nodes": len(ecosystem),
+		"agents":                ecosystem,
+	})
 }

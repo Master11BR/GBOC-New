@@ -1,6 +1,6 @@
 # GBOC Server em Go
 
-Versão atual: `15.8.0`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
+Versão atual: `15.9.0`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
 Os dois usam a porta 8000: rode um de cada vez.
 
 ## Executar
@@ -53,7 +53,8 @@ relatórios executivos e consolidados (`/api/v1/reports/*` em Go), agregação d
 armazenamento dos repositórios; sincronização entre servidores (tela Replicação, dados do bloco `file_sync` do Mini `2.0.30`);
 organizações (tela Multi-Tenant MSP): cadastro, limite de agentes, agentes de cada empresa e licenciamento Ed25519 (`/api/v1/license`);
 faturamento MSP (`/api/v1/billing/*`: prévia, preços por cliente/padrão, fechamento mensal com integridade SHA-256, exportação CSV e reabertura);
-conformidade central (`/api/v1/server/compliance/*` e `/api/v1/compliance/overview`: dashboard ISO/SOC2/HIPAA/LGPD, violações e certificados SHA-256);
+conformidade central (`/api/v1/server/compliance/*` e `/api/v1/compliance/overview`: overview do ecossistema, dashboard ISO/SOC2/HIPAA/LGPD, violações e certificados SHA-256);
+ransomware guardian (`/api/v1/server/ransomware/*`: overview, eventos, estatísticas centrais, módulos, proteção local e diagnóstico preventivo);
 testes de restauração, verificação dos buckets e restaurações (tela Restaurar e Validar, dados do Mini `2.0.33`; só consulta, o agente é quem executa).
 
 ## Alertas e avisos
@@ -80,7 +81,7 @@ Tela **Operações > Alertas e Falhas**. Código em `modules/alerts` (motor e ro
 
 Rotas ainda não convertidas respondem `501 NOT_PORTED` e a tela mostra um aviso. Faltam: analytics detalhado,
 políticas,
-instalação em massa, ransomware, RMM, migração de motores, Hermes, IA e portal do cliente.
+instalação em massa, RMM, migração de motores, Hermes, IA e portal do cliente.
 
 ## Testes
 

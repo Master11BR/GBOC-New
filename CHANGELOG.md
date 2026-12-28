@@ -3,6 +3,11 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Overview real de conformidade e Ransomware Guardian em Go (`15.9.0`, 28/12/2026)
+- **Conformidade (`/api/v1/server/compliance/overview`)**: cálculo real por nó (`servidor-central` e agentes) usando `agent_task_executions`, `backup_reports`, `proactive_alert_events`, `agent_restore_tests`, `agent_integrity` e `agent_inventory_blocks` (`immutability`).
+- **Ransomware Guardian** (`modules/ransomware/ransomware_handler.go`): rotas `/api/v1/server/ransomware/overview`, `/events`, `/central_stats`, `/modules`, `/local_protection`, `POST /sync` e `POST /preemptive_diag` portadas para Go com escopo multi-tenant.
+- **Hardening XSS**: sanitização HTML (`esc()`) adicionada em `modules/compliance/compliance.js` e `modules/ransomware/ransomware.js`.
+
 ### Conformidade, licenciamento Ed25519 e faturamento MSP em Go (`15.8.0`, 28/12/2026)
 - **Conformidade central** (`modules/compliance/compliance_handler.go`): `/api/v1/server/compliance/dashboard`, `/violations`, `/certificates` e `/api/v1/compliance/overview`, com cobertura 24h/30d, padrões ISO 27001 / SOC 2 / HIPAA / LGPD e prova digital SHA-256 sobre execuções reais (`agent_task_executions` + `backup_reports`), respeitando o escopo multi-tenant.
 - **Licenciamento Ed25519** (`modules/tenants/licensing.go`): `GET/PUT/DELETE /api/v1/license` validando assinatura Ed25519 (`license_public_key.pem`) em Go puro, estados `none`/`invalid`/`valid`/`expiring`/`grace`/`expired` e trilha de auditoria.

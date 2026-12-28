@@ -1,3 +1,7 @@
+function esc(v) {
+    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 // Module: Compliance Controller (compliance.js)
 document.addEventListener('DOMContentLoaded', () => {
     loadComplianceData();
@@ -30,17 +34,17 @@ async function loadComplianceData() {
             const rowStyle = isServer ? 'background:rgba(79,163,232,0.06);font-weight:600' : '';
             return `
                 <tr style="${rowStyle}">
-                    <td>${a.hostname}</td>
-                    <td><span class="badge ${isServer ? 'badge-info' : 'badge-secondary'}">${a.role || 'Nó'}</span></td>
-                    <td><strong style="color:${a.score >= 80 ? 'var(--success)' : 'var(--danger)'}">${a.score}%</strong></td>
-                    <td style="color:var(--success)">${a.passing || 0}</td>
-                    <td style="color:${a.failing > 0 ? 'var(--danger)' : 'inherit'}">${a.failing || 0}</td>
-                    <td><span class="badge ${badgeClass}">${a.status || 'OK'}</span></td>
+                    <td>${esc(a.hostname)}</td>
+                    <td><span class="badge ${isServer ? 'badge-info' : 'badge-secondary'}">${esc(a.role || 'Nó')}</span></td>
+                    <td><strong style="color:${a.score >= 80 ? 'var(--success)' : 'var(--danger)'}">${Number(a.score) || 0}%</strong></td>
+                    <td style="color:var(--success)">${Number(a.passing) || 0}</td>
+                    <td style="color:${a.failing > 0 ? 'var(--danger)' : 'inherit'}">${Number(a.failing) || 0}</td>
+                    <td><span class="badge ${badgeClass}">${esc(a.status || 'OK')}</span></td>
                 </tr>
             `;
         }).join('');
     } catch (e) {
         console.error('loadComplianceData error:', e);
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--danger)">Erro ao carregar compliance do ecossistema: ${e.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--danger)">Erro ao carregar compliance do ecossistema: ${esc(e.message)}</td></tr>`;
     }
 }

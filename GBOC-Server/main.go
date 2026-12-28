@@ -44,6 +44,7 @@ import (
 	configroutes "gboc-server/modules/config"
 	"gboc-server/modules/fleet"
 	"gboc-server/modules/hardware"
+	"gboc-server/modules/ransomware"
 	"gboc-server/modules/reports"
 	"gboc-server/modules/logs"
 	"gboc-server/modules/sync"
@@ -263,6 +264,7 @@ func Router(s *api.Server, a *auth.Service) http.Handler {
 	hardware.Register(r, s)
 	reports.Register(r, s)
 	compliance.Register(r, s)
+	ransomware.Register(r, s)
 	configroutes.Register(r, s, a)
 	users.Register(r, s, a)
 	tenants.Register(r, s, a)

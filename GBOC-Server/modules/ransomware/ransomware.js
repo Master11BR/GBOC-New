@@ -3,6 +3,10 @@
 // Module: Ransomware Guardian Controller (ransomware.js)
 // ==============================================================================
 
+function esc(v) {
+    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     loadServerRansomwareData();
 });
@@ -78,13 +82,13 @@ async function loadServerRansomwareData() {
             } else {
                 tbody.innerHTML = agents.map(a => `
                     <tr>
-                        <td style="font-weight:600">${a.hostname}</td>
-                        <td>${a.ip_address}</td>
+                        <td style="font-weight:600">${esc(a.hostname)}</td>
+                        <td>${esc(a.ip_address)}</td>
                         <td><span class="badge ${a.is_protected ? 'badge-success' : 'badge-error'}">${a.is_protected ? 'PROTEGIDO' : 'EXPOSTO'}</span></td>
-                        <td><strong style="color:var(--primary)">${a.canaries || 0}</strong></td>
-                        <td style="color:${a.compromised > 0 ? 'var(--danger)' : 'inherit'};font-weight:${a.compromised > 0 ? '700' : 'normal'}">${a.compromised || 0}</td>
-                        <td><span class="badge badge-info">${(a.threat_level || 'LOW').toUpperCase()}</span></td>
-                        <td style="font-size:0.82em;color:var(--text-muted)">${a.last_scan || 'Hoje'}</td>
+                        <td><strong style="color:var(--primary)">${Number(a.canaries) || 0}</strong></td>
+                        <td style="color:${a.compromised > 0 ? 'var(--danger)' : 'inherit'};font-weight:${a.compromised > 0 ? '700' : 'normal'}">${Number(a.compromised) || 0}</td>
+                        <td><span class="badge badge-info">${esc((a.threat_level || 'LOW').toUpperCase())}</span></td>
+                        <td style="font-size:0.82em;color:var(--text-muted)">${esc(a.last_scan || 'Hoje')}</td>
                     </tr>
                 `).join('');
             }
@@ -106,11 +110,11 @@ async function loadServerRansomwareData() {
             } else {
                 eventsTbody.innerHTML = events.map(ev => `
                     <tr>
-                        <td>#${ev.id}</td>
-                        <td><span class="badge badge-warning">${ev.event_type}</span></td>
-                        <td style="font-weight:600">${ev.agent_hostname}</td>
-                        <td>${ev.message}</td>
-                        <td style="font-size:0.82em;color:var(--text-muted)">${ev.timestamp}</td>
+                        <td>#${Number(ev.id) || 0}</td>
+                        <td><span class="badge badge-warning">${esc(ev.event_type)}</span></td>
+                        <td style="font-weight:600">${esc(ev.agent_hostname)}</td>
+                        <td>${esc(ev.message)}</td>
+                        <td style="font-size:0.82em;color:var(--text-muted)">${esc(ev.timestamp)}</td>
                     </tr>
                 `).join('');
             }

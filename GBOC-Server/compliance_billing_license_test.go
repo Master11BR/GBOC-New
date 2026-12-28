@@ -142,8 +142,11 @@ func TestConformidadeLicenciamentoEFaturamento(t *testing.T) {
 		if b := e.want(200, "GET", "/api/v1/server/compliance/dashboard", ""); !strings.Contains(b, `"iso_27001"`) || !strings.Contains(b, `"a-mini"`) {
 			t.Fatalf("compliance dashboard inesperado: %s", b)
 		}
-		if b := e.want(200, "GET", "/api/v1/compliance/overview", ""); !strings.Contains(b, `"global_coverage_pct"`) {
+		if b := e.want(200, "GET", "/api/v1/compliance/overview", ""); !strings.Contains(b, `"ecosystem_total_nodes"`) || !strings.Contains(b, `"lgpd_status"`) {
 			t.Fatalf("compliance overview inesperado: %s", b)
+		}
+		if b := e.want(200, "GET", "/api/v1/server/compliance/overview", ""); !strings.Contains(b, `"servidor-central"`) || !strings.Contains(b, `"a-mini"`) {
+			t.Fatalf("server compliance overview inesperado: %s", b)
 		}
 		if b := e.want(200, "GET", "/api/v1/server/compliance/violations?days=7", ""); !strings.Contains(b, `"violations_count"`) {
 			t.Fatalf("compliance violations inesperado: %s", b)
