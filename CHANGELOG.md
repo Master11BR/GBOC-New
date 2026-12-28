@@ -3,6 +3,11 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Conformidade, licenciamento Ed25519 e faturamento MSP em Go (`15.8.0`, 28/12/2026)
+- **Conformidade central** (`modules/compliance/compliance_handler.go`): `/api/v1/server/compliance/dashboard`, `/violations`, `/certificates` e `/api/v1/compliance/overview`, com cobertura 24h/30d, padrões ISO 27001 / SOC 2 / HIPAA / LGPD e prova digital SHA-256 sobre execuções reais (`agent_task_executions` + `backup_reports`), respeitando o escopo multi-tenant.
+- **Licenciamento Ed25519** (`modules/tenants/licensing.go`): `GET/PUT/DELETE /api/v1/license` validando assinatura Ed25519 (`license_public_key.pem`) em Go puro, estados `none`/`invalid`/`valid`/`expiring`/`grace`/`expired` e trilha de auditoria.
+- **Faturamento MSP** (`modules/reports/billing_handler.go`): `/api/v1/billing/preview`, `/close`, `/close/{period}`, `/closings`, `/closings/{period}/export` (CSV) e `/pricing` com tabela `billing_closings`, preços por cliente/padrão e integridade SHA-256.
+
 ### Relatórios executivos, retenção diária de logs e blocos de inventário (`15.7.0`, 28/12/2026)
 - Módulo **Relatórios** (`modules/reports/reports_handler.go`) convertido para Go: `/api/v1/reports/catalog`, `/consolidated`, `/v2/{report_ref}`, `/generate`, `/export/{report_id}`, `/flagships` e `/flagships/{flagship_id}` com exportação `json`, `csv`, `html`, `embed`, `download` e `pdf` (impressão), respeitando o escopo multi-tenant.
 - Agregação diária de logs (`agent_log_daily`) antes da limpeza de `agent_logs` em PostgreSQL e SQLite, com retenção configurável (`log_aggregate_retention_days`, padrão 730 dias).

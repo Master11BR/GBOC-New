@@ -135,6 +135,7 @@ func Register(r chi.Router, s *api.Server) {
 		r.Get("/flagships", h.listFlagships)
 		r.Get("/flagships/{flagship_id}", h.getFlagship)
 	})
+	registerBilling(r, s)
 }
 
 func (h handler) catalog(w http.ResponseWriter, r *http.Request) {

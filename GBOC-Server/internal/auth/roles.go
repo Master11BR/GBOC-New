@@ -144,6 +144,8 @@ func need(r *http.Request) string {
 		return api.PermAll
 	case strings.HasPrefix(p, "/api/v1/reports/"):
 		return api.PermDashboard
+	case (p == "/api/v1/license" || strings.HasPrefix(p, "/api/v1/billing/")) && !read:
+		return api.PermAll
 	case !read:
 		return api.PermAgentsWrite
 	case logsPath.MatchString(p):

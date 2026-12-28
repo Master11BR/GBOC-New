@@ -18,7 +18,8 @@ const agentFK = "agent_id VARCHAR(100) REFERENCES agents(agent_id) ON DELETE CAS
 
 var tables = []table{
 	{"msp_organizations", []string{"org_id VARCHAR(100) PRIMARY KEY", "name VARCHAR(255) UNIQUE NOT NULL", "plan VARCHAR(50) DEFAULT 'Standard'",
-		"max_agents INTEGER DEFAULT 25", "status VARCHAR(20) DEFAULT 'active'", "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, nil},
+		"max_agents INTEGER DEFAULT 25", "status VARCHAR(20) DEFAULT 'active'", "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+		"price_per_agent DOUBLE PRECISION", "price_per_tb DOUBLE PRECISION", "base_fee DOUBLE PRECISION"}, nil},
 	{"agents", []string{"agent_id VARCHAR(100) PRIMARY KEY", "hostname VARCHAR(255) NOT NULL", "ip_address VARCHAR(45)", "os_info TEXT",
 		"agent_version VARCHAR(50)", "registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "last_heartbeat TIMESTAMP",
 		"status VARCHAR(20) DEFAULT 'offline'", "cpu_usage REAL DEFAULT 0", "ram_usage REAL DEFAULT 0", "disk_usage REAL DEFAULT 0",
@@ -112,6 +113,12 @@ var tables = []table{
 		"first_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "last_notified_at TIMESTAMP",
 		"notify_count INTEGER DEFAULT 0", "last_notify_error TEXT", "acknowledged_by TEXT", "acknowledged_at TIMESTAMP", "resolved_at TIMESTAMP",
 		"sent_channels TEXT", "notify_tries INTEGER DEFAULT 0", "next_notify_at TIMESTAMP", "tell_resolved BOOLEAN DEFAULT FALSE"}, nil},
+	{"billing_closings", []string{"id SERIAL PRIMARY KEY", "period VARCHAR(7) NOT NULL", "tenant_id VARCHAR(100) NOT NULL",
+		"tenant_name TEXT", "plan TEXT", "agents INTEGER", "max_agents INTEGER", "storage_bytes BIGINT", "executions INTEGER",
+		"success INTEGER", "bytes_added BIGINT", "base_fee DOUBLE PRECISION", "price_per_agent DOUBLE PRECISION",
+		"price_per_tb DOUBLE PRECISION", "currency VARCHAR(8)", "amount DOUBLE PRECISION", "details TEXT",
+		"integrity VARCHAR(64)", "closed_by TEXT", "closed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"},
+		[]string{"UNIQUE (period, tenant_id)"}},
 }
 
 var indexes = []string{

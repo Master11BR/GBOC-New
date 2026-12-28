@@ -32,6 +32,7 @@ func Register(r chi.Router, s *api.Server, a *auth.Service) {
 		r.Get("/agents", h.agents)
 		r.Put("/organizations/{id}/agents", h.assign)
 	})
+	registerLicense(r, h)
 }
 
 type refused struct {
