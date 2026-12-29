@@ -58,6 +58,7 @@ func Register(r chi.Router, s *api.Server, a *auth.Service) {
 		})
 	})
 	registerPolicies(r, h)
+	registerUpdatePackages(r, h)
 }
 
 // tenantOnly recusa agente que não existe ou que é de outro cliente.
@@ -141,7 +142,7 @@ func (h handler) fleet(w http.ResponseWriter, r *http.Request) {
 		a["websocket"] = h.WS.Connected(database.Str(a["agent_id"]))
 		a["outdated"] = false
 	}
-	api.OK(w, map[string]any{"agents": rows, "package": nil})
+	api.OK(w, map[string]any{"agents": rows, "package": currentPackage(h.Cfg.RootDir)})
 }
 
 // body lê o objeto enviado pelo agente e confere o identificador.

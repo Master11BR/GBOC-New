@@ -1,6 +1,6 @@
 # GBOC Server em Go
 
-Versão atual: `16.0.2`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
+Versão atual: `16.1.0`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
 Os dois usam a porta 8000: rode um de cada vez.
 
 ## Executar
@@ -56,9 +56,9 @@ faturamento MSP (`/api/v1/billing/*`: prévia, preços por cliente/padrão, fech
 conformidade central (`/api/v1/server/compliance/*` e `/api/v1/compliance/overview`: overview do ecossistema, cobertura de backup, violações e comprovantes; não avalia o atendimento a normas);
 ransomware guardian (`/api/v1/server/ransomware/*`: overview, eventos, estatísticas centrais, módulos, proteção local e diagnóstico preventivo);
 políticas centrais (`/api/v1/policies/*`) e instalação em massa (`/api/v1/fleet/install-tokens*`, `/api/v1/enroll`, `/api/v1/enroll/script`);
-**o Mini e o `gboc-agent` em Go ainda não aceitam política central**, e o Server mostra isso ao aplicar;
+o Mini e o `gboc-agent` em Go (`2.0.37`) aceitam política central pelo túnel (`/api/agent-ops/apply-policy`);
 portal do cliente (`/api/v1/portal/*`: resumo, relatórios permitidos e demonstrativos fechados);
-hermes hub (`/api/v1/server/hermes/*`), migração de motores (`/api/v1/migration/*`), RMM (`/api/v1/rmm/*`), IA copilot (`/api/v1/ai/*`) e analytics detalhado (`/api/v1/analytics/detailed`).
+hermes hub (`/api/v1/server/hermes/*`), migração de motores (`/api/v1/migration/*`), RMM (`/api/v1/rmm/*`), IA copilot (`/api/v1/ai/*`), analytics completo (`/api/v1/analytics/detailed` e `/comprehensive`), indicadores de DR (`/api/v1/dr/kpis`, `/api/v1/dashboard/stats`) e pacote de atualização/lotes da frota (`/api/v1/fleet/update/package*`, `/api/v1/fleet/batch`, `/api/v1/fleet/jobs*`).
 testes de restauração, verificação dos buckets e restaurações (tela Restaurar e Validar, dados do Mini `2.0.33`; só consulta, o agente é quem executa).
 
 ## Alertas e avisos

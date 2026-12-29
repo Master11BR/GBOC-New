@@ -20,6 +20,7 @@ type handler struct{ *api.Server }
 func Register(r chi.Router, s *api.Server) {
 	h := handler{s}
 	r.Get("/api/v1/analytics/decision", h.decision)
+	r.Get("/api/v1/dr/kpis", h.drKPIs)
 	r.Get("/api/v1/fleet/overview", h.overview)
 	r.Get("/api/v1/server/replication/overview", h.replication)
 	r.Get("/api/v1/server/storage/overview", h.storageOverview)

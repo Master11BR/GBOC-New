@@ -3,6 +3,12 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Analytics completo, indicadores de DR, pacotes de atualização e política nos agentes (`16.1.0`, 28/12/2026)
+- **Analytics completo** (`modules/analytics/comprehensive.go`): `GET /api/v1/analytics/comprehensive` com saúde, KPIs 24h/7d, tendências, regressão linear de disco/RAM, agrupamentos por agente/tarefa e timeline de 14 dias.
+- **Indicadores de DR e Dashboard** (`modules/fleet/dr_kpis.go`): `GET /api/v1/dr/kpis` (prontidão 24h, RTO médio, pior RPO e taxa de testes aprovados sem valores fictícios) e `GET /api/v1/dashboard/stats`.
+- **Pacotes de atualização e lotes** (`modules/agents/update_package_handler.go`): `/api/v1/fleet/update/package`, `/build`, `/upload` (ZIP com validação SHA-256), `/api/v1/sync/agent-update/package`, `/api/v1/fleet/batch` e `/api/v1/fleet/jobs*` com tabela `fleet_batch_jobs`.
+- **Agentes Go (`2.0.37`)**: `wem-mini` e `gboc-agent` passam a aceitar `POST /api/agent-ops/apply-policy` (e `/api/v1/policies/apply`) pelo túnel WebSocket, gravando agendamento, horário bloqueado e limite de banda.
+
 ### Situação só com evidência e telas de Políticas e do Portal (`16.0.2`, 28/12/2026)
 - **Portal do Cliente**: a tela "Situação" quebrava ao abrir, porque o Server não enviava rotinas, execuções por dia, prazos e testes de restauração. Agora usa as mesmas contas do painel da frota. Corrigidas também as cores (texto claro sobre cartão branco) e a rotina "Manual" pintada como falha.
 - **Políticas**: a tela mostrava "undefined" e nunca o resultado de "Aplicar". O Server chamava uma rota que nenhum agente tem; agora usa `api/agent-ops/apply-policy`, respeita a prioridade e mostra a resposta de cada agente. A conformidade compara versão e agendamento informados pelo agente; quem não informa aparece como "sem dados", não como conforme. **O Mini e o `gboc-agent` em Go ainda não aceitam política central**: a tela diz isso.

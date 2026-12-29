@@ -22,6 +22,7 @@ func Register(r chi.Router, s *api.Server) {
 	r.Get("/api/v1/analytics/history", h.history)
 	r.Get("/api/v1/analytics/series", h.series)
 	r.Get("/api/v1/analytics/detailed", h.detailed)
+	r.Get("/api/v1/analytics/comprehensive", h.comprehensive)
 }
 
 type period struct {

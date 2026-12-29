@@ -134,6 +134,10 @@ var tables = []table{
 		"burst_sync_count INTEGER DEFAULT 0", "last_burst_sync_at TIMESTAMP", "mesh_peers_online INTEGER DEFAULT 0",
 		"throttle_mbps DOUBLE PRECISION DEFAULT 0", "heal_events_count INTEGER DEFAULT 0",
 		"updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, nil},
+	{"fleet_batch_jobs", []string{"id SERIAL PRIMARY KEY", "action VARCHAR(50) NOT NULL", "params TEXT DEFAULT '{}'",
+		"agent_ids TEXT DEFAULT '[]'", "status VARCHAR(20) DEFAULT 'running'", "ok_count INTEGER DEFAULT 0",
+		"fail_count INTEGER DEFAULT 0", "results TEXT DEFAULT '[]'", "created_by TEXT",
+		"created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "finished_at TIMESTAMP"}, nil},
 }
 
 var indexes = []string{
