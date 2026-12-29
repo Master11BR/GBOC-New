@@ -11,12 +11,8 @@
     const S = { agents: [], pkg: null, src: null, sel: new Set(), filter: '', open: false, job: null, timer: null };
     const ACTIONS = [
         ['sync', 'fa-cloud-arrow-up', 'Sincronizar agora', ''],
-        ['run_tasks', 'fa-play', 'Executar tarefas', 'Executa as tarefas ativas (opcional: só as que contêm um texto no nome).'],
         ['pause_schedules', 'fa-pause', 'Pausar agendamentos', 'Útil em manutenção: guarda quais tarefas estavam agendadas.'],
         ['resume_schedules', 'fa-play-circle', 'Retomar agendamentos', 'Reativa exatamente as tarefas pausadas.'],
-        ['stop_running', 'fa-stop', 'Parar execuções', 'Interrompe os backups em andamento.'],
-        ['test_repositories', 'fa-plug-circle-check', 'Testar repositórios', 'Confere acesso e credenciais de todos os repositórios.'],
-        ['restore_test', 'fa-vial-circle-check', 'Teste de restauração', 'Restaura uma amostra e confere o SHA-256 (pode demorar).'],
         ['update_agent', 'fa-arrow-up-from-bracket', 'Atualizar GBOC Agent', 'Instala o pacote publicado e reinicia o serviço do agente.'],
     ];
 

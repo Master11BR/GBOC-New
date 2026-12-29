@@ -3,6 +3,13 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Lotes, pacotes e indicadores de DR conferidos com agente real (`16.1.1`, 29/12/2026)
+- **Política central**: o Mini `2.0.37` lia um formato diferente do que o Server envia e responderia "aplicada" sem mudar nada. Corrigido no Mini `2.0.38`, conferido com os dois programas ligados. A conformidade mostra o que o agente não sabe aplicar e é atualizada logo após o "Aplicar".
+- **Operações em lote**: a tela enviava ações que o Server recusava. Ficam "Sincronizar", "Pausar" e "Retomar agendamentos" e "Atualizar agente", com a resposta de cada um. Antes, qualquer resposta contava como sucesso, até a de comando não suportado. **O Mini aceita só "Sincronizar"**; as demais aparecem como recusadas. Saíram da tela: executar tarefas, parar execuções, testar repositórios e teste de restauração. Cada lote entra na auditoria.
+- **Pacote de atualização**: sem pacote, a tela mostrava "v?" e "NaN MB". O pacote exige `gboc-agent.exe` e usa a versão informada por ele (antes ia a versão do Server, e um ZIP sem o agente era aceito). Agente com versão menor aparece como desatualizado. **O agente em Go ainda não se atualiza sozinho pelo Server.**
+- **Indicadores de DR**: execução em andamento ou interrompida não derruba mais a prontidão; teste sem arquivo para conferir não conta como reprovado; tarefa excluída ou desativada não entra no pior RPO. Os rótulos dizem que os valores são medidos. Boot Instantâneo, mídia de boot e Virtual Lab aparecem como não disponíveis.
+- **Analytics**: taxa de sucesso só com execuções terminadas; agente ligado é o que deu sinal dentro do prazo. A página avulsa mostrava "99,4%" fixo quando não havia dado.
+
 ### Analytics completo, indicadores de DR, pacotes de atualização e política nos agentes (`16.1.0`, 28/12/2026)
 - **Analytics completo** (`modules/analytics/comprehensive.go`): `GET /api/v1/analytics/comprehensive` com saúde, KPIs 24h/7d, tendências, regressão linear de disco/RAM, agrupamentos por agente/tarefa e timeline de 14 dias.
 - **Indicadores de DR e Dashboard** (`modules/fleet/dr_kpis.go`): `GET /api/v1/dr/kpis` (prontidão 24h, RTO médio, pior RPO e taxa de testes aprovados sem valores fictícios) e `GET /api/v1/dashboard/stats`.

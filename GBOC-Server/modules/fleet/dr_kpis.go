@@ -8,6 +8,7 @@ import (
 
 	"gboc-server/internal/api"
 	"gboc-server/internal/database"
+	"gboc-server/internal/store"
 )
 
 func (h handler) drKPIs(w http.ResponseWriter, r *http.Request) {
@@ -30,7 +31,9 @@ func (h handler) drKPIs(w http.ResponseWriter, r *http.Request) {
 		tArgs30 = append(tArgs30, tid)
 	}
 
-	r24, err := database.One(ctx, h.DB, `SELECT COUNT(*) AS total,
+	// Só execução terminada entra na conta: a que está em andamento ainda não é sucesso nem falha.
+	r24, err := database.One(ctx, h.DB, `SELECT
+		SUM(CASE WHEN LOWER(COALESCE(x.status,'')) IN ('completed','success','succeeded','ok','failed','error','partial') THEN 1 ELSE 0 END) AS total,
 		SUM(CASE WHEN LOWER(COALESCE(x.status,'')) IN ('completed','success','succeeded','ok') THEN 1 ELSE 0 END) AS ok
 		FROM (
 			SELECT agent_id, status, started_at AS start_time FROM agent_task_executions WHERE started_at IS NOT NULL
@@ -63,7 +66,8 @@ func (h handler) drKPIs(w http.ResponseWriter, r *http.Request) {
 
 	taskRows, err := h.DB.Rows(ctx, `SELECT x.agent_id, x.task_id,
 		MAX(CASE WHEN LOWER(COALESCE(x.status,'')) IN ('completed','success','succeeded','ok') THEN COALESCE(x.completed_at, x.started_at) END) AS last_ok
-		FROM agent_task_executions x `+joinTenant+`
+		FROM agent_task_executions x JOIN agent_tasks t ON t.agent_id = x.agent_id AND t.task_id = x.task_id AND t.removed_at IS NULL AND t.enabled = TRUE
+		`+joinTenant+`
 		WHERE x.started_at >= $1
 		GROUP BY x.agent_id, x.task_id`, tArgs30...)
 	if err != nil {
@@ -87,7 +91,9 @@ func (h handler) drKPIs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	tstRow, err := database.One(ctx, h.DB, `SELECT COUNT(*) AS total,
+	// "skipped" = não havia arquivo para testar: não é reprovação.
+	tstRow, err := database.One(ctx, h.DB, `SELECT
+		SUM(CASE WHEN LOWER(COALESCE(x.status,'')) IN ('passed','failed','partial') THEN 1 ELSE 0 END) AS total,
 		SUM(CASE WHEN LOWER(COALESCE(x.status,'')) = 'passed' THEN 1 ELSE 0 END) AS passed
 		FROM agent_restore_tests x `+joinTenant+`
 		WHERE COALESCE(x.completed_at, x.started_at) >= $1`, tArgs30...)
@@ -112,10 +118,10 @@ func (h handler) drKPIs(w http.ResponseWriter, r *http.Request) {
 func (h handler) dashboardStats(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	tid := api.Tenant(r)
-	agSQL := "SELECT COUNT(*) AS total, SUM(CASE WHEN LOWER(status)='online' THEN 1 ELSE 0 END) AS online FROM agents"
-	var args []any
+	agSQL := "SELECT COUNT(*) AS total, SUM(CASE WHEN last_heartbeat > $1 THEN 1 ELSE 0 END) AS online FROM agents"
+	args := []any{store.Cutoff(ctx, h.DB)}
 	if tid != "" {
-		agSQL += " WHERE tenant_id = $1"
+		agSQL += " WHERE tenant_id = $2"
 		args = append(args, tid)
 	}
 	ag, err := database.One(ctx, h.DB, agSQL, args...)

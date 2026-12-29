@@ -155,6 +155,13 @@ func policyState(p database.Row, op map[string]any, tasks []database.Row) (state
 	case jsonInt(marker["version"]) != database.Int(p["version"]):
 		issues = append(issues, fmt.Sprintf("Versão aplicada v%d — atual v%d", jsonInt(marker["version"]), database.Int(p["version"])))
 	}
+	if list, _ := marker["unsupported"].([]any); len(list) > 0 {
+		names := make([]string, 0, len(list))
+		for _, x := range list {
+			names = append(names, database.Str(x))
+		}
+		issues = append(issues, "O agente não aplica: "+strings.Join(names, ", "))
+	}
 	filter := strings.ToLower(database.Str(p["task_filter"]))
 	schedule, _ := settings["schedule"].(map[string]any)
 	cron := strings.TrimSpace(database.Str(schedule["cron"]))
@@ -164,10 +171,10 @@ func policyState(p database.Row, op map[string]any, tasks []database.Row) (state
 		if filter != "" && !strings.Contains(strings.ToLower(name), filter) {
 			continue
 		}
+		if database.Str(t["schedule_cron"]) == "" {
+			continue // tarefa avulsa, sem agenda
+		}
 		if have := strings.TrimSpace(database.Str(t["schedule_cron"])); cron != "" && have != cron {
-			if have == "" {
-				have = "—"
-			}
 			issues = append(issues, fmt.Sprintf("Tarefa %s: agendamento %s (política %s)", name, have, cron))
 		}
 		if isOn := policyOn(database.Row{"enabled": t["schedule_enabled"]}); hasOn && isOn != wantOn {
@@ -242,6 +249,8 @@ func (h handler) runPolicy(r *http.Request, pol database.Row, only []string) (ma
 				switch {
 				case rep.Status >= 200 && rep.Status < 300:
 					status = "applied"
+					// Pede os dados novos já: a conformidade é conferida pelo que o agente informa.
+					_ = h.WS.Send(aid, map[string]any{"type": "command", "command": "request_full_sync"})
 				case rep.Status == http.StatusForbidden || rep.Status == http.StatusNotFound || rep.Status == http.StatusMethodNotAllowed || rep.Status == http.StatusNotImplemented:
 					status = "unsupported"
 					msg = strings.TrimSpace("Este agente não aceita política central; nada foi alterado. " + msg)

@@ -5,11 +5,11 @@ import (
 	"math"
 	"net/http"
 	"sort"
-	"strings"
 	"time"
 
 	"gboc-server/internal/api"
 	"gboc-server/internal/database"
+	"gboc-server/internal/store"
 )
 
 func (h handler) comprehensive(w http.ResponseWriter, r *http.Request) {
@@ -28,9 +28,9 @@ func (h handler) comprehensive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	totalAgents := len(agents)
-	onlineAgents := 0
+	onlineAgents, cutoff := 0, store.Cutoff(ctx, h.DB)
 	for _, a := range agents {
-		if strings.EqualFold(database.Str(a["status"]), "online") {
+		if database.Str(a["last_heartbeat"]) > cutoff {
 			onlineAgents++
 		}
 	}
@@ -71,13 +71,13 @@ func (h handler) comprehensive(w http.ResponseWriter, r *http.Request) {
 	var recDurCnt, prevDurCnt int64
 
 	type agAgg struct {
-		Hostname string `json:"hostname"`
-		Total    int64  `json:"total"`
-		Success  int64  `json:"success"`
-		Failed   int64  `json:"failed"`
-		Bytes    int64  `json:"total_bytes"`
-		DurSum   float64
-		DurCnt   int64
+		Hostname string  `json:"hostname"`
+		Total    int64   `json:"total"`
+		Success  int64   `json:"success"`
+		Failed   int64   `json:"failed"`
+		Bytes    int64   `json:"total_bytes"`
+		DurSum   float64 `json:"-"`
+		DurCnt   int64   `json:"-"`
 		AvgDur   float64 `json:"avg_duration"`
 	}
 	byAg := map[string]*agAgg{}
@@ -90,12 +90,12 @@ func (h handler) comprehensive(w http.ResponseWriter, r *http.Request) {
 	}
 
 	type taskAgg struct {
-		TaskName string `json:"task_name"`
-		Total    int64  `json:"total"`
-		Success  int64  `json:"success"`
-		Failed   int64  `json:"failed"`
-		DurSum   float64
-		DurCnt   int64
+		TaskName string  `json:"task_name"`
+		Total    int64   `json:"total"`
+		Success  int64   `json:"success"`
+		Failed   int64   `json:"failed"`
+		DurSum   float64 `json:"-"`
+		DurCnt   int64   `json:"-"`
 		AvgDur   float64 `json:"avg_duration"`
 	}
 	byTaskMap := map[string]*taskAgg{}
@@ -212,12 +212,12 @@ func (h handler) comprehensive(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var successRateAll float64
-	if totalExec > 0 {
-		successRateAll = round(float64(okExec)/float64(totalExec)*100, 1)
+	if done := okExec + failExec; done > 0 { // em andamento e interrompida não contam
+		successRateAll = round(float64(okExec)/float64(done)*100, 1)
 	}
 	var successRate24h any
-	if tot24 > 0 {
-		successRate24h = round(float64(ok24)/float64(tot24)*100, 1)
+	if done := ok24 + fail24; done > 0 {
+		successRate24h = round(float64(ok24)/float64(done)*100, 1)
 	}
 	var avgDurAll float64
 	if durCnt > 0 {
@@ -261,7 +261,11 @@ func (h handler) comprehensive(w http.ResponseWriter, r *http.Request) {
 		mSQL += " AND a.tenant_id = $2"
 		mArgs = append(mArgs, tid)
 	}
-	mRows, _ := h.DB.Rows(ctx, mSQL+" ORDER BY m.timestamp ASC LIMIT 3000", mArgs...)
+	mRows, err := h.DB.Rows(ctx, mSQL+" ORDER BY m.timestamp ASC", mArgs...)
+	if err != nil {
+		api.Internal(w, r, err)
+		return
+	}
 	pDaily := &period{from: now.AddDate(0, 0, -30), to: now, group: "day"}
 	sysBuckets := pDaily.fold(mRows, func(b *bucket, r database.Row) {
 		b.n["cpu"] += database.Float(r["cpu_usage"])
@@ -374,11 +378,11 @@ func (h handler) comprehensive(w http.ResponseWriter, r *http.Request) {
 			"last_7d":  map[string]any{"total": tot7, "success": ok7, "failed": fail7},
 		},
 		"trends": map[string]any{
-			"duration":          durTrend,
-			"failure_rate":      failTrend,
-			"recent_duration":   round(recDur, 1),
-			"previous_duration": round(prevDur, 1),
-			"recent_fail_rate":  round(rFailRate, 1),
+			"duration":           durTrend,
+			"failure_rate":       failTrend,
+			"recent_duration":    round(recDur, 1),
+			"previous_duration":  round(prevDur, 1),
+			"recent_fail_rate":   round(rFailRate, 1),
 			"previous_fail_rate": round(pFailRate, 1),
 		},
 		"system_daily": map[string]any{"labels": dLabels, "cpu": dCPU, "ram": dRAM, "disk": dDisk},

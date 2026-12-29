@@ -136,13 +136,13 @@ func (h handler) fleet(w http.ResponseWriter, r *http.Request) {
 		api.Internal(w, r, err)
 		return
 	}
-	cutoff := store.Cutoff(r.Context(), h.DB)
+	cutoff, pkg := store.Cutoff(r.Context(), h.DB), currentPackage(h.Cfg.RootDir)
 	for _, a := range rows {
 		a["online"] = database.Str(a["last_heartbeat"]) > cutoff
 		a["websocket"] = h.WS.Connected(database.Str(a["agent_id"]))
-		a["outdated"] = false
+		a["outdated"] = pkg != nil && olderVersion(database.Str(a["agent_version"]), database.Str(pkg["version"]))
 	}
-	api.OK(w, map[string]any{"agents": rows, "package": currentPackage(h.Cfg.RootDir)})
+	api.OK(w, map[string]any{"agents": rows, "package": packageJSON(pkg)})
 }
 
 // body lê o objeto enviado pelo agente e confere o identificador.

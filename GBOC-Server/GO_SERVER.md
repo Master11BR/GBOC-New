@@ -1,6 +1,6 @@
 # GBOC Server em Go
 
-Versão atual: `16.1.0`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
+Versão atual: `16.1.1`. O Server em Python (`server_gboc.py`) continua na pasta e não foi alterado.
 Os dois usam a porta 8000: rode um de cada vez.
 
 ## Executar
@@ -56,7 +56,7 @@ faturamento MSP (`/api/v1/billing/*`: prévia, preços por cliente/padrão, fech
 conformidade central (`/api/v1/server/compliance/*` e `/api/v1/compliance/overview`: overview do ecossistema, cobertura de backup, violações e comprovantes; não avalia o atendimento a normas);
 ransomware guardian (`/api/v1/server/ransomware/*`: overview, eventos, estatísticas centrais, módulos, proteção local e diagnóstico preventivo);
 políticas centrais (`/api/v1/policies/*`) e instalação em massa (`/api/v1/fleet/install-tokens*`, `/api/v1/enroll`, `/api/v1/enroll/script`);
-o Mini e o `gboc-agent` em Go (`2.0.37`) aceitam política central pelo túnel (`/api/agent-ops/apply-policy`);
+o Mini e o `gboc-agent` em Go (`2.0.38` ou mais novo; a `2.0.37` não serve) aceitam política central pelo túnel: agendamento, horário bloqueado e limite de banda;
 portal do cliente (`/api/v1/portal/*`: resumo, relatórios permitidos e demonstrativos fechados);
 hermes hub (`/api/v1/server/hermes/*`), migração de motores (`/api/v1/migration/*`), RMM (`/api/v1/rmm/*`), IA copilot (`/api/v1/ai/*`), analytics completo (`/api/v1/analytics/detailed` e `/comprehensive`), indicadores de DR (`/api/v1/dr/kpis`, `/api/v1/dashboard/stats`) e pacote de atualização/lotes da frota (`/api/v1/fleet/update/package*`, `/api/v1/fleet/batch`, `/api/v1/fleet/jobs*`).
 testes de restauração, verificação dos buckets e restaurações (tela Restaurar e Validar, dados do Mini `2.0.33`; só consulta, o agente é quem executa).
@@ -85,11 +85,12 @@ Tela **Operações > Alertas e Falhas**. Código em `modules/alerts` (motor e ro
 
 Rotas sem implementação respondem `501 NOT_PORTED`, e a tela mostra um aviso. Hoje são:
 
-- Analytics completo (`/api/v1/analytics/comprehensive`).
-- Indicadores de DR (`/api/v1/dr/kpis`), usados em Prontidão DR, Instant VM e Virtual Lab.
-- Pacote de atualização dos agentes (`/api/v1/fleet/update/*`) e operações em lote.
 - Marca e agendamento dos relatórios (`/api/v1/reports/branding`, `/api/v1/reports/schedules`, hoje `404`).
-- Aplicação de política central no lado do agente em Go.
+
+Fora do que o agente em Go faz hoje (a tela informa a recusa):
+
+- Pausar e retomar agendamentos em lote e atualizar-se pelo Server.
+- Por política: retenção, novas tentativas, backup imutável e limite de banda por horário.
 
 ## Instalação em massa
 

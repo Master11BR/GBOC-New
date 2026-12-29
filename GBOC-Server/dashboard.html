@@ -1677,7 +1677,7 @@ function gbocToggleSidebarCollapse(){
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:12px">
                     <h3><i class="fas fa-heartbeat" style="color:var(--danger)"></i> Plano de Continuidade & Readiness Score de Disaster Recovery</h3>
                     <div style="display:flex;gap:8px">
-                        <button class="btn btn-warning" onclick="switchTab('surerestore')"><i class="fas fa-microscope"></i> Abrir SureRestore Sandbox</button>
+                        <button class="btn btn-warning" onclick="switchTab('surerestore')"><i class="fas fa-microscope"></i> Ver testes de restauração</button>
                         <button class="btn btn-primary" onclick="loadServerDRReadiness()"><i class="fas fa-sync-alt"></i> Atualizar DR Score</button>
                     </div>
                 </div>
@@ -1689,17 +1689,17 @@ function gbocToggleSidebarCollapse(){
                         <div class="kpi-sub" id="srv-dr-score-sub">Backups bem-sucedidos (24 h)</div>
                     </div>
                     <div class="kpi-card">
-                        <div class="kpi-header"><span>RTO Médio Alvo</span><div class="kpi-icon blue"><i class="fas fa-stopwatch"></i></div></div>
+                        <div class="kpi-header"><span>RTO Médio Medido</span><div class="kpi-icon blue"><i class="fas fa-stopwatch"></i></div></div>
                         <div class="kpi-value" id="srv-dr-rto">—</div>
                         <div class="kpi-sub" id="srv-dr-rto-sub">Média das restaurações (90 dias)</div>
                     </div>
                     <div class="kpi-card">
-                        <div class="kpi-header"><span>RPO Médio Alvo</span><div class="kpi-icon orange"><i class="fas fa-clock-rotate-left"></i></div></div>
+                        <div class="kpi-header"><span>Pior RPO Atual</span><div class="kpi-icon orange"><i class="fas fa-clock-rotate-left"></i></div></div>
                         <div class="kpi-value" id="srv-dr-rpo">—</div>
                         <div class="kpi-sub" id="srv-dr-rpo-sub">Pior idade do último backup ok</div>
                     </div>
                     <div class="kpi-card">
-                        <div class="kpi-header"><span>Testes em Sandbox</span><div class="kpi-icon green"><i class="fas fa-vial-circle-check"></i></div></div>
+                        <div class="kpi-header"><span>Testes de Restauração</span><div class="kpi-icon green"><i class="fas fa-vial-circle-check"></i></div></div>
                         <div class="kpi-value" id="srv-dr-tests">—</div>
                         <div class="kpi-sub" id="srv-dr-tests-sub">Testes de restauração (30 dias)</div>
                     </div>
@@ -1708,18 +1708,18 @@ function gbocToggleSidebarCollapse(){
                 <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:14px;margin-bottom:20px">
                     <div class="dr-tile" style="background:var(--bg-input);padding:16px;border-radius:8px;border:1px solid var(--border)">
                         <h4><i class="fas fa-bolt" style="color:var(--warning)"></i> Recuperação Instantânea (Instant VM Boot)</h4>
-                        <p style="font-size:0.85em;color:var(--text-muted);margin:8px 0">Montagem direta de discos VHDX/VMDK em Hyper-V ou VMware sem necessidade de cópia prévia.</p>
-                        <button class="btn btn-primary" style="font-size:0.82em;padding:6px 12px" onclick="switchTab('surerestore')">Executar Boot Instantâneo</button>
+                        <p style="font-size:0.85em;color:var(--text-muted);margin:8px 0">Subir uma VM direto do backup ainda não existe neste Server.</p>
+                        <button class="btn btn-primary" style="font-size:0.82em;padding:6px 12px" onclick="switchTab('surerestore')">Ver testes de restauração</button>
                     </div>
                     <div class="dr-tile" style="background:var(--bg-input);padding:16px;border-radius:8px;border:1px solid var(--border)">
                         <h4><i class="fas fa-microchip" style="color:var(--info)"></i> P2V & Mídia de Boot WinPE</h4>
-                        <p style="font-size:0.85em;color:var(--text-muted);margin:8px 0">Conversão de servidores físicos em máquinas virtuais e geração de mídia WinPE com drivers colhidos.</p>
-                        <button class="btn btn-secondary" style="font-size:0.82em;padding:6px 12px" onclick="switchTab('surerestore')">Gerenciar Mídia de Boot</button>
+                        <p style="font-size:0.85em;color:var(--text-muted);margin:8px 0">Conversão de físico para virtual e mídia de boot ainda não existem neste Server.</p>
+                        <button class="btn btn-secondary" style="font-size:0.82em;padding:6px 12px" onclick="switchTab('surerestore')">Ver testes de restauração</button>
                     </div>
                     <div class="dr-tile" style="background:var(--bg-input);padding:16px;border-radius:8px;border:1px solid var(--border)">
                         <h4><i class="fas fa-flask" style="color:var(--success)"></i> Virtual Lab Sandbox</h4>
-                        <p style="font-size:0.85em;color:var(--text-muted);margin:8px 0">Ambiente de teste com rede isolada para validação automática de consistência de aplicações.</p>
-                        <button class="btn btn-success" style="font-size:0.82em;padding:6px 12px" onclick="switchTab('surerestore')">Iniciar Virtual Lab</button>
+                        <p style="font-size:0.85em;color:var(--text-muted);margin:8px 0">Laboratório com rede isolada ainda não existe neste Server.</p>
+                        <button class="btn btn-success" style="font-size:0.82em;padding:6px 12px" onclick="switchTab('surerestore')">Ver testes de restauração</button>
                     </div>
                 </div>
             </div>
