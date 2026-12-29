@@ -219,6 +219,7 @@ func serve(ctx context.Context, cfg *config.Config) error {
 	srv := &http.Server{Handler: Router(s, a), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 3 * time.Minute,
 		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
 	go store.Maintain(ctx, db)
+	go reports.StartScheduler(ctx, s)
 	for _, f := range s.Background {
 		go f(ctx)
 	}

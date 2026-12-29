@@ -292,7 +292,34 @@ func (a login) Next(q []byte, more bool) ([]byte, error) {
 var errPlain = errors.New("O servidor SMTP não oferece conexão protegida (STARTTLS), e a senha não é enviada sem proteção. Use a porta 465 ou 587")
 
 func (s *Sender) mail(ctx context.Context, subject string, groups []Group) error {
-	raw := s.message(subject, groups)
+	return s.sendRawMail(ctx, s.to, s.message(subject, groups))
+}
+
+// Attachment representa um arquivo anexado a um e-mail (ex.: relatório HTML/CSV).
+type Attachment struct {
+	Filename    string
+	ContentType string
+	Data        []byte
+}
+
+// SendMailWithAttachments envia um e-mail HTML com anexos usando o SMTP configurado.
+func (s *Sender) SendMailWithAttachments(ctx context.Context, to []string, subject, htmlBody string, attachments []Attachment) error {
+	if s.host == "" {
+		return errors.New("Preencha o servidor SMTP em Configurações > Notificações.")
+	}
+	if !strings.Contains(s.from, "@") {
+		return errors.New("Preencha o e-mail remetente em Configurações > Notificações.")
+	}
+	if len(to) == 0 {
+		return errors.New("Informe pelo menos um destinatário de e-mail.")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	raw := s.messageWithAttachments(to, subject, htmlBody, attachments)
+	return explain(s.sendRawMail(ctx, to, raw))
+}
+
+func (s *Sender) sendRawMail(ctx context.Context, to []string, raw []byte) error {
 	conf := &tls.Config{ServerName: s.host, MinVersion: tls.VersionTLS12, RootCAs: s.roots}
 	conn, err := (&net.Dialer{Timeout: 20 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(s.host, s.port))
 	if err != nil {
@@ -335,7 +362,7 @@ func (s *Sender) mail(ctx context.Context, subject string, groups []Group) error
 	if err := c.Mail(s.from); err != nil {
 		return err
 	}
-	for _, t := range s.to {
+	for _, t := range to {
 		if err := c.Rcpt(t); err != nil {
 			return fmt.Errorf("O servidor recusou o destinatário %s: %w", t, err)
 		}
@@ -352,6 +379,47 @@ func (s *Sender) mail(ctx context.Context, subject string, groups []Group) error
 	}
 	_ = c.Quit() // a mensagem já foi aceita
 	return nil
+}
+
+func (s *Sender) messageWithAttachments(to []string, subject, htmlBody string, attachments []Attachment) []byte {
+	id := make([]byte, 16)
+	_, _ = rand.Read(id)
+	b := hex.EncodeToString(id)
+	var m bytes.Buffer
+	line := func(k, v string) { fmt.Fprintf(&m, "%s: %s\r\n", k, v) }
+	line("From", s.from)
+	line("To", strings.Join(to, ", "))
+	line("Subject", mime.QEncoding.Encode("utf-8", strings.Join(strings.Fields(subject), " ")))
+	line("Date", time.Now().Format(time.RFC1123Z))
+	line("Message-ID", "<"+b+"@gboc-server>")
+	line("Auto-Submitted", "auto-generated")
+	line("MIME-Version", "1.0")
+	line("Content-Type", `multipart/mixed; boundary="`+b+`"`)
+
+	writeBase64 := func(raw []byte) {
+		e := base64.StdEncoding.EncodeToString(raw)
+		for len(e) > 76 {
+			m.WriteString(e[:76] + "\r\n")
+			e = e[76:]
+		}
+		m.WriteString(e + "\r\n")
+	}
+
+	fmt.Fprintf(&m, "\r\n--%s\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n", b)
+	writeBase64([]byte(htmlBody))
+
+	for _, att := range attachments {
+		ct := att.ContentType
+		if ct == "" {
+			ct = "application/octet-stream"
+		}
+		name := strings.ReplaceAll(att.Filename, `"`, "")
+		fmt.Fprintf(&m, "\r\n--%s\r\nContent-Type: %s; name=\"%s\"\r\nContent-Disposition: attachment; filename=\"%s\"\r\nContent-Transfer-Encoding: base64\r\n\r\n",
+			b, ct, name, name)
+		writeBase64(att.Data)
+	}
+	fmt.Fprintf(&m, "\r\n--%s--\r\n", b)
+	return m.Bytes()
 }
 
 func (s *Sender) message(subject string, groups []Group) []byte {

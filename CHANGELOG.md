@@ -3,6 +3,11 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Use commits no padrão `feat:`, `fix:`, `sec:`, `perf:`, `docs:` (commitlint já configurado).
 
 ## [Não lançado]
+### Marca white-label, agendamento de relatórios e monitor externo (`16.2.0`, 29/12/2026)
+- **Marca nos relatórios (`modules/reports/branding_schedule.go`)**: rotas `/api/v1/reports/branding*` com persistência em `report_branding`, aplicação automática em `renderHTML` (logotipo, cor principal, nome exibido, contato, rodapé e "Relatório preparado por ..." para tenants).
+- **Agendamento de relatórios**: rotas `/api/v1/reports/schedules*`, agendador em segundo plano (`reports.StartScheduler`) e envio SMTP real com anexos HTML + CSV (`notify.SendMailWithAttachments`).
+- **Monitor externo (`cmd/gboc-watchdog`)**: binário independente `gboc-watchdog.exe` para vigiar a disponibilidade do `GBOCServerGo`, registrar estado/log/Event Log do Windows e enviar alertas se o próprio Server cair.
+
 ### Lotes, pacotes e indicadores de DR conferidos com agente real (`16.1.1`, 29/12/2026)
 - **Política central**: o Mini `2.0.37` lia um formato diferente do que o Server envia e responderia "aplicada" sem mudar nada. Corrigido no Mini `2.0.38`, conferido com os dois programas ligados. A conformidade mostra o que o agente não sabe aplicar e é atualizada logo após o "Aplicar".
 - **Operações em lote**: a tela enviava ações que o Server recusava. Ficam "Sincronizar", "Pausar" e "Retomar agendamentos" e "Atualizar agente", com a resposta de cada um. Antes, qualquer resposta contava como sucesso, até a de comando não suportado. **O Mini aceita só "Sincronizar"**; as demais aparecem como recusadas. Saíram da tela: executar tarefas, parar execuções, testar repositórios e teste de restauração. Cada lote entra na auditoria.

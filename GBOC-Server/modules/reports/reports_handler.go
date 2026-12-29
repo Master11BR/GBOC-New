@@ -84,8 +84,9 @@ type builtReport struct {
 	Tables          []tableData    `json:"tables"`
 	Findings        []findingItem  `json:"findings"`
 	Recommendations []string       `json:"recommendations"`
-	Notes           []string       `json:"notes"`
-	Integrity       string         `json:"integrity"`
+	Notes           []string           `json:"notes"`
+	Integrity       string             `json:"integrity"`
+	Branding        *effectiveBranding `json:"branding,omitempty"`
 }
 
 var catalogSpecs = []reportSpec{
@@ -134,6 +135,14 @@ func Register(r chi.Router, s *api.Server) {
 		r.Get("/export/{report_id}", h.export)
 		r.Get("/flagships", h.listFlagships)
 		r.Get("/flagships/{flagship_id}", h.getFlagship)
+		r.Get("/branding", h.listBranding)
+		r.Put("/branding/{scope_key}", h.saveBranding)
+		r.Delete("/branding/{scope_key}", h.deleteBranding)
+		r.Get("/schedules", h.listReportSchedules)
+		r.Post("/schedules", h.createReportSchedule)
+		r.Put("/schedules/{schedule_id}", h.updateReportSchedule)
+		r.Delete("/schedules/{schedule_id}", h.deleteReportSchedule)
+		r.Post("/schedules/{schedule_id}/run", h.runReportScheduleNow)
 	})
 	registerBilling(r, s)
 }
@@ -675,6 +684,7 @@ func (h handler) buildReport(ctx context.Context, ref string, days int, agentIDs
 		fillOperational(&rep, agents, runs, spec.Code == "REP-04")
 	}
 
+	rep.Branding = h.resolveBranding(ctx, tenantID)
 	raw := fmt.Sprintf("%s|%s|%s|%d", rep.Code, rep.GeneratedAt, rep.Scope, len(rep.Tables))
 	sum := sha256.Sum256([]byte(raw))
 	hx := strings.ToUpper(hex.EncodeToString(sum[:]))
@@ -1076,19 +1086,43 @@ func renderCSV(rep builtReport) []byte {
 }
 
 func renderHTML(rep builtReport, embedded bool) string {
+	accent := "#2a78d6"
+	var br *effectiveBranding
+	if rep.Branding != nil {
+		br = rep.Branding
+		if br.PrimaryColor != "" {
+			accent = br.PrimaryColor
+		}
+	}
 	var b strings.Builder
 	if !embedded {
 		b.WriteString("<!DOCTYPE html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>")
 		b.WriteString(html.EscapeString(rep.Code + " — " + rep.Title))
 		b.WriteString("</title><style>body{font-family:system-ui,-apple-system,sans-serif;margin:24px;color:#0f172a;background:#f8fafc}" +
-			"h1{margin:0 0 4px}p.meta{color:#475569;font-size:13px;margin:0 0 18px}" +
+			"h1{margin:0 0 4px;color:" + html.EscapeString(accent) + "}p.meta{color:#475569;font-size:13px;margin:0 0 18px}" +
+			".brand-bar{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid " + html.EscapeString(accent) + ";padding-bottom:12px;margin-bottom:16px}" +
 			".kpis{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}" +
-			".kpi{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;min-width:140px}" +
+			".kpi{background:#fff;border:1px solid #e2e8f0;border-top:3px solid " + html.EscapeString(accent) + ";border-radius:8px;padding:12px 16px;min-width:140px}" +
 			".kpi .l{font-size:12px;color:#64748b}.kpi .v{font-size:20px;font-weight:700;margin-top:4px}" +
 			"table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e2e8f0;font-size:13px}" +
-			"th,td{padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:left}th{background:#f1f5f9}</style></head><body>")
+			"th,td{padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:left}th{background:#f1f5f9}" +
+			".brand-foot{margin-top:22px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b}</style></head><body>")
 	}
 	b.WriteString("<section class=\"gboc-report\">")
+	if br != nil && (br.LogoData != "" || br.DisplayName != "" || br.PreparedBy != "") {
+		b.WriteString("<div class=\"brand-bar\"><div>")
+		if br.DisplayName != "" {
+			b.WriteString("<div style=\"font-size:18px;font-weight:700;color:" + html.EscapeString(accent) + "\">" + html.EscapeString(br.DisplayName) + "</div>")
+		}
+		if br.PreparedBy != "" {
+			b.WriteString("<div style=\"font-size:12px;color:#64748b\">Relatório preparado por " + html.EscapeString(br.PreparedBy) + "</div>")
+		}
+		b.WriteString("</div>")
+		if strings.HasPrefix(br.LogoData, "data:image/") {
+			b.WriteString("<img src=\"" + html.EscapeString(br.LogoData) + "\" alt=\"Logo\" style=\"max-height:48px;max-width:220px\">")
+		}
+		b.WriteString("</div>")
+	}
 	b.WriteString("<h1>" + html.EscapeString(rep.Code+" — "+rep.Title) + "</h1>")
 	b.WriteString("<p class=\"meta\">" + html.EscapeString(rep.Platform+" · "+rep.Scope+" · "+rep.GeneratedAt+" · "+rep.Integrity) + "</p>")
 	b.WriteString("<div class=\"kpis\">")
@@ -1110,6 +1144,16 @@ func renderHTML(rep builtReport, embedded bool) string {
 			b.WriteString("</tr>")
 		}
 		b.WriteString("</tbody></table>")
+	}
+	if br != nil && (br.FooterText != "" || br.Contact != "") {
+		b.WriteString("<div class=\"brand-foot\">")
+		if br.FooterText != "" {
+			b.WriteString("<div>" + html.EscapeString(br.FooterText) + "</div>")
+		}
+		if br.Contact != "" {
+			b.WriteString("<div>" + html.EscapeString(br.Contact) + "</div>")
+		}
+		b.WriteString("</div>")
 	}
 	b.WriteString("</section>")
 	if !embedded {

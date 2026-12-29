@@ -138,6 +138,17 @@ var tables = []table{
 		"agent_ids TEXT DEFAULT '[]'", "status VARCHAR(20) DEFAULT 'running'", "ok_count INTEGER DEFAULT 0",
 		"fail_count INTEGER DEFAULT 0", "results TEXT DEFAULT '[]'", "created_by TEXT",
 		"created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", "finished_at TIMESTAMP"}, nil},
+	{"report_branding", []string{"scope_key VARCHAR(120) PRIMARY KEY", "display_name TEXT DEFAULT ''",
+		"primary_color VARCHAR(16) DEFAULT ''", "logo_data TEXT DEFAULT ''", "contact TEXT DEFAULT ''",
+		"footer_text TEXT DEFAULT ''", "client_emails TEXT DEFAULT ''",
+		"updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, nil},
+	{"report_schedules", []string{"id SERIAL PRIMARY KEY", "name TEXT NOT NULL", "report_code VARCHAR(32) NOT NULL",
+		"frequency VARCHAR(20) NOT NULL", "weekday INTEGER DEFAULT 0", "day_of_month INTEGER DEFAULT 1",
+		"hour INTEGER DEFAULT 8", "minute INTEGER DEFAULT 0", "days INTEGER DEFAULT 30",
+		"recipients TEXT DEFAULT ''", "agent_id VARCHAR(255) DEFAULT ''", "tenant_id VARCHAR(100) DEFAULT ''",
+		"send_to_client BOOLEAN DEFAULT FALSE", "enabled BOOLEAN DEFAULT TRUE", "description TEXT DEFAULT ''",
+		"last_run_at TIMESTAMP", "last_status VARCHAR(20) DEFAULT ''", "last_error TEXT DEFAULT ''",
+		"next_run_at TIMESTAMP", "created_by TEXT DEFAULT ''", "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"}, nil},
 }
 
 var indexes = []string{
